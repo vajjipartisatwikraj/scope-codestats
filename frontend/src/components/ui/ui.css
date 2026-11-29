@@ -2755,6 +2755,13 @@ button.ui-stepper__pill:focus-visible {
 .ui-admintop .ui-page-header:last-child {
   margin-bottom: 0;
 }
+/* More that stays with the heading (intro) and what stays under the controls (below) */
+.ui-admintop__intro {
+  margin: 0 0 12px;
+}
+.ui-admintop__below {
+  margin: 4px 0 0;
+}
 
 /* The tagline is one line, cut with an ellipsis when it is longer than the room */
 .ui-admintop .ui-page-header__description {

@@ -201,4 +201,4 @@ async function checkReachable() {
   }
 }
 
-module.exports = { getJson, tryGetJson, putJson, listObjects, moveToTrash, checkReachable };
+module.exports = { getJson, tryGetJson, putJson, listObjects, moveToTrash, checkReachable, getClient: client };

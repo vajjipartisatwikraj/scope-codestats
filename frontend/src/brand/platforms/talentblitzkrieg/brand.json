@@ -1,0 +1,9 @@
+{
+  "name": "CodeStats",
+  "title": "{platform}",
+  "description": "{platform} is the learning and performance platform of {institutionFull}.",
+  "manifestName": "{platform}",
+  "themeColor": "#000000",
+  "manifestThemeColor": "#0e2a5c",
+  "manifestBackground": "#ffffff"
+}

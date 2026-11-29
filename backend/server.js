@@ -210,27 +210,6 @@ io.on("connection", (socket) => {
     logger.error("SOCKET", error, { user: userEmail });
   });
 
-  // Practice Arena: Request timer sync (for reconnections)
-  socket.on("pa:timer:requestSync", async (data) => {
-    try {
-      const { testId } = data;
-      logger.debug("SOCKET", `timer sync requested by ${userEmail}`, { test: testId });
-
-      const timerState = await app.locals.paTimerService.getTimerState(testId);
-
-      if (timerState) {
-        socket.emit("pa:timer:sync", timerState);
-      } else {
-        socket.emit("pa:timer:error", {
-          message: "Test not found or not active",
-        });
-      }
-    } catch (error) {
-      logger.error("SOCKET", error, { event: "pa:timer:requestSync", user: userEmail });
-      socket.emit("pa:timer:error", { message: "Failed to sync timer" });
-    }
-  });
-
   // Event names only (never the payload), and only when LOG_LEVEL=debug.
   socket.onAny((eventName) => {
     logger.debug("SOCKET", `event ${eventName}`, { user: userEmail });
@@ -239,20 +218,12 @@ io.on("connection", (socket) => {
 
 logger.ready("SOCKET", "websocket server");
 
-// Initialize Practice Arena Timer Service
-const PracticeArenaTimerService = require("./services/practiceArenaTimerService");
-app.locals.paTimerService = new PracticeArenaTimerService(io);
 
 // Exam lifecycle sweeper: moves exam cohorts to inactive once their window ends
 const examLifecycleService = require("./services/examLifecycleService");
 
-// Initialize timer service after MongoDB connection
+// Start the background services once MongoDB is connected
 mongoose.connection.once("open", async () => {
-  try {
-    await app.locals.paTimerService.initialize();
-  } catch (error) {
-    logger.error("PA-TIMER", error, { note: "failed to initialize timer service" });
-  }
 
   // Access control does not depend on this; it keeps ended exams out of
   // listings and dashboards without waiting for someone to open the cohort.

@@ -81,11 +81,8 @@ import PageTransition from "./components/PageTransition";
 import LandingNavbar from "./components/LandingNavbar";
 
 // Import Practice Arena components
-import PracticeArena from "./components/PracticeArena/PracticeArena";
-import PracticeArenaManagement from "./components/PracticeArena/PracticeArenaManagement";
-import PATestView from "./components/PracticeArena/PATestView";
-import PARandomTestForm from "./components/PracticeArena/PARandomTestForm";
-import PATestResults from "./components/PracticeArena/PATestResults";
+import { PracticeArena, PracticeProblemPage, PracticeArenaManagement } from "./components/PracticeArena";
+import { isProblemPath } from "./utils/problemRoutes";
 
 // Import speech (communication) test components
 import { SpeechTestDashboard } from "./components/speechX/dashboard";
@@ -186,11 +183,8 @@ const MainContent = () => {
   // Check if current path is a public page (no authentication required)
   const isPublicPage = location.pathname.startsWith("/public-profile/");
 
-  // Check if current path is a cohort problem page
-  const isCohortProblemPage =
-    /^\/cohorts\/[^/]+\/modules\/[^/]+\/questions\/[^/]+$/.test(
-      location.pathname
-    );
+  // A problem screen (a cohort question or a practice arena problem) has its own rail and top strip
+  const isProblemPage = isProblemPath(location.pathname);
 
   // The resume editor is a full-screen surface with its own rail and top bar,
   // so the app shell (navbar + sidebar + footer) is hidden for it.
@@ -208,10 +202,8 @@ const MainContent = () => {
     ? cohortIdFromPath(location.pathname)
     : null;
 
-  // Check if current path is a test page
   // A speech test the student is sitting (instructions, section list, running section) holds the whole screen
   useExamFullscreen(location.pathname);
-  const isTestPage = location.pathname.startsWith("/practice-arena/tests/");
 
   // A running speech-test section has its own fixed header: no app navbar or
   // sidebar, so the student cannot navigate away mid-section. The footer stays;
@@ -220,9 +212,6 @@ const MainContent = () => {
     location.pathname
   );
 
-  // Check if current path is the specific test page that needs to open in a new window
-  const isSpecificTestPage =
-    location.pathname === "/practice-arena/tests/682a240c9f66f41e5696e2ce";
 
   // The pre-test setup screens (instructions, audio check) have their own
   // header, so the app navbar and sidebar are hidden. The footer stays.
@@ -274,6 +263,8 @@ const MainContent = () => {
       "/admin/alerts",
       "/admin/announcements",
       "/admin/emails-history",
+      "/admin/practice-arena",
+      "/practice-arena",
     ].includes(location.pathname) ||
     location.pathname.startsWith("/admin/bank-library") ||
     location.pathname.startsWith("/admin/user-groups") ||
@@ -284,7 +275,7 @@ const MainContent = () => {
 
   // Check if current path should not show footer
   const isNoFooterPage =
-    isCohortProblemPage ||
+    isProblemPage ||
     isResumeEditorPage ||
     isLandingPage || // Landing pages have their own footer
     location.pathname === "/codepad" ||
@@ -292,8 +283,7 @@ const MainContent = () => {
     location.pathname === "/dashboard" ||
     isCohortPage || // All cohort pages (list, detail, admin)
     hasAdminTop || // a window-high page with a fixed top (AdminTop): only its list scrolls
-    isSpeechResultsPage ||
-    isTestPage;
+    isSpeechResultsPage;
 
   // List of valid routes (excluding dynamic routes)
   const validStaticRoutes = [
@@ -363,34 +353,13 @@ const MainContent = () => {
     token &&
     !isAuthPage &&
     !isLandingPage &&
-    !isCohortProblemPage &&
+    !isProblemPage &&
     !isResumeEditorPage &&
     !is404Page &&
-    !isTestPage &&
     !isSpeechSectionPage &&
     !isSpeechSetupPage &&
     !isPublicPage &&
     !isExamSession;
-
-  // Effect to open specific test page in a new tab
-  useEffect(() => {
-    if (
-      isSpecificTestPage &&
-      window.opener === null &&
-      !window.sessionStorage.getItem("testPageOpened")
-    ) {
-      // Set a flag in session storage to prevent infinite loop
-      window.sessionStorage.setItem("testPageOpened", "true");
-
-      // Open current URL in new tab
-      const newTab = window.open(window.location.href, "_blank");
-
-      // If new tab was successfully opened, close the current one
-      if (newTab) {
-        window.close();
-      }
-    }
-  }, [isSpecificTestPage, location.pathname]);
 
   // Automatically collapse sidebar on mobile
   useEffect(() => {
@@ -910,37 +879,15 @@ const MainContent = () => {
                   path="/practice-arena"
                   element={
                     <PrivateRoute>
-                      <MobileRestrictedRoute pageName="Practice Arena">
-                        <PracticeArena />
-                      </MobileRestrictedRoute>
+                      <PracticeArena />
                     </PrivateRoute>
                   }
                 />
                 <Route
-                  path="/practice-arena/tests/:testId"
+                  path="/practice-arena/:problemId"
                   element={
                     <PrivateRoute>
-                      <MobileRestrictedRoute pageName="Practice Arena Test">
-                        <PATestView />
-                      </MobileRestrictedRoute>
-                    </PrivateRoute>
-                  }
-                />
-                <Route
-                  path="/practice-arena/tests/:testId/results"
-                  element={
-                    <PrivateRoute>
-                      <PATestResults />
-                    </PrivateRoute>
-                  }
-                />
-                <Route
-                  path="/practice-arena/create"
-                  element={
-                    <PrivateRoute>
-                      <MobileRestrictedRoute pageName="Practice Arena Test Creator">
-                        <PARandomTestForm />
-                      </MobileRestrictedRoute>
+                      <PracticeProblemPage />
                     </PrivateRoute>
                   }
                 />
@@ -948,13 +895,10 @@ const MainContent = () => {
                   path="/admin/practice-arena"
                   element={
                     <PrivateRoute adminOnly={true}>
-                      <MobileRestrictedRoute pageName="Practice Arena Management">
-                        <PracticeArenaManagement />
-                      </MobileRestrictedRoute>
+                      <PracticeArenaManagement />
                     </PrivateRoute>
                   }
                 />
-
                 {/* Speech Test Routes (students) */}
                 <Route
                   path="/speech-tests"

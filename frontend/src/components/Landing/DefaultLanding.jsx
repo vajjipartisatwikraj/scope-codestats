@@ -148,7 +148,7 @@ const TestimonialsMarquee = () => {
 const DefaultLanding = () => {
   const { token, navigate } = useLandingShell();
   const hero = useHeroScroll();
-  const demoVideo = brand.platform.demoVideo;
+  const demoVideo = landingConfig.media.demo;
 
   // Wording the institution sets for this page (src/brand/institutions/<name>/brand.json, "landing").
   // Whatever it leaves out keeps the default.

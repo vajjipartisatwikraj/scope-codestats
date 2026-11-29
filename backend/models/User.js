@@ -298,17 +298,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
-    // Practice Arena daily test limit tracking (resets at 12:00 AM IST)
-    practiceArenaDailyLimit: {
-      lastResetDate: {
-        type: Date,
-        default: null,
-      },
-      testsStartedToday: {
-        type: Number,
-        default: 0,
-      },
-    },
   },
   {
     timestamps: true,
@@ -404,7 +393,7 @@ userSchema.pre(
         // Submission data - cohort programming submissions
         mongoose.model("Submission").deleteMany({ user: userId }),
 
-        // Practice Arena submission data - practice test submissions
+        // Practice arena submissions
         mongoose.model("PASubmission").deleteMany({ user: userId }),
 
         // User cohort data - cohort enrollments and progress
@@ -416,8 +405,6 @@ userSchema.pre(
         // Question report data - reports filed by user
         mongoose.model("QuestionReport").deleteMany({ user: userId }),
 
-        // Practice Arena test data - tests created by user
-        mongoose.model("PATest").deleteMany({ user: userId }),
 
         // Question data - questions created by user
         mongoose.model("Question").deleteMany({ createdBy: userId }),
@@ -481,7 +468,7 @@ userSchema.pre("findOneAndDelete", async function () {
       // Submission data - cohort programming submissions
       mongoose.model("Submission").deleteMany({ user: userId }),
 
-      // Practice Arena submission data - practice test submissions
+      // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: userId }),
 
       // User cohort data - cohort enrollments and progress
@@ -493,8 +480,6 @@ userSchema.pre("findOneAndDelete", async function () {
       // Question report data - reports filed by user
       mongoose.model("QuestionReport").deleteMany({ user: userId }),
 
-      // Practice Arena test data - tests created by user
-      mongoose.model("PATest").deleteMany({ user: userId }),
 
       // Question data - questions created by user
       mongoose.model("Question").deleteMany({ createdBy: userId }),
@@ -552,7 +537,7 @@ userSchema.pre("findByIdAndDelete", async function () {
       // Submission data - cohort programming submissions
       mongoose.model("Submission").deleteMany({ user: userId }),
 
-      // Practice Arena submission data - practice test submissions
+      // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: userId }),
 
       // User cohort data - cohort enrollments and progress
@@ -564,8 +549,6 @@ userSchema.pre("findByIdAndDelete", async function () {
       // Question report data - reports filed by user
       mongoose.model("QuestionReport").deleteMany({ user: userId }),
 
-      // Practice Arena test data - tests created by user
-      mongoose.model("PATest").deleteMany({ user: userId }),
 
       // Question data - questions created by user
       mongoose.model("Question").deleteMany({ createdBy: userId }),
@@ -628,7 +611,7 @@ userSchema.pre("deleteMany", async function () {
       // Submission data - cohort programming submissions
       mongoose.model("Submission").deleteMany({ user: { $in: userIds } }),
 
-      // Practice Arena submission data - practice test submissions
+      // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: { $in: userIds } }),
 
       // User cohort data - cohort enrollments and progress
@@ -640,8 +623,6 @@ userSchema.pre("deleteMany", async function () {
       // Question report data - reports filed by user
       mongoose.model("QuestionReport").deleteMany({ user: { $in: userIds } }),
 
-      // Practice Arena test data - tests created by user
-      mongoose.model("PATest").deleteMany({ user: { $in: userIds } }),
 
       // Question data - questions created by user
       mongoose.model("Question").deleteMany({ createdBy: { $in: userIds } }),
@@ -687,7 +668,6 @@ userSchema.statics.safeDelete = async function (userId) {
       userCohortCount,
       noteCount,
       questionReportCount,
-      paTestCount,
       questionCount,
     ] = await Promise.all([
       mongoose.model("Profile").countDocuments({ userId: userId }),
@@ -698,7 +678,6 @@ userSchema.statics.safeDelete = async function (userId) {
       mongoose.model("UserCohort").countDocuments({ user: userId }),
       mongoose.model("note").countDocuments({ user: userId }),
       mongoose.model("QuestionReport").countDocuments({ user: userId }),
-      mongoose.model("PATest").countDocuments({ user: userId }),
       mongoose.model("Question").countDocuments({ createdBy: userId }),
     ]);
 
@@ -711,7 +690,6 @@ userSchema.statics.safeDelete = async function (userId) {
     log.debug(`   👥 ${userCohortCount} cohort memberships`);
     log.debug(`   📄 ${noteCount} notes`);
     log.debug(`   🚨 ${questionReportCount} question reports`);
-    log.debug(`   🧪 ${paTestCount} practice tests created`);
     log.debug(`   ❓ ${questionCount} questions created`);
 
     // Delete the user (will trigger cascade deletion middleware)
@@ -733,7 +711,6 @@ userSchema.statics.safeDelete = async function (userId) {
         userCohorts: userCohortCount,
         notes: noteCount,
         questionReports: questionReportCount,
-        paTests: paTestCount,
         questions: questionCount,
         total:
           profileCount +
@@ -744,7 +721,6 @@ userSchema.statics.safeDelete = async function (userId) {
           userCohortCount +
           noteCount +
           questionReportCount +
-          paTestCount +
           questionCount,
       },
     };

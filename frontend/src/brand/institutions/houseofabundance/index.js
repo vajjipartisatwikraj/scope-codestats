@@ -11,7 +11,7 @@
  *
  * Its own landing page: "landingPage": "houseofabundance" in brand.json makes the build show
  * components/Landing/HouseOfAbundanceLanding.jsx instead of the default landing page.
- *   landing.video            { src, title } the video section of that page (left out when missing)
+ *   landing.video            { src, title } the video section of that page (without it the sample video all landing pages share)
  *
  * Optional wording for the public pages, all in brand.json (an institution without them keeps the
  * default text; strings may use the {platform} {institution} {institutionFull} {club} {builder} tokens):

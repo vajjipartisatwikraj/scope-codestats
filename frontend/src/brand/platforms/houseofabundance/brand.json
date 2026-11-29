@@ -5,6 +5,5 @@
   "manifestName": "{platform}",
   "themeColor": "#000000",
   "manifestThemeColor": "#103d66",
-  "manifestBackground": "#ffffff",
-  "demoVideo": ""
+  "manifestBackground": "#ffffff"
 }

@@ -68,7 +68,7 @@ const About = () => {
               </div>
             ) : (
               <p className="mx-auto mt-7 max-w-2xl text-sm leading-relaxed text-white/70 md:text-base">
-                {brand.names.platform} is the coding assessment platform built by {brand.names.builder}{brand.institution.clubName ? `, the central coding club of ${brand.names.institutionFull}` : ` for the students of ${brand.names.institutionFull}`}.
+                {brand.names.platform}, designed to equip students with the skills and capabilities that employers value. Through a holistic learning and assessment experience, students strengthen their coding proficiency, cognitive abilities, English communication and problem-solving skills while tackling real-world, company-specific assignments.
               </p>
             )}
           </div>

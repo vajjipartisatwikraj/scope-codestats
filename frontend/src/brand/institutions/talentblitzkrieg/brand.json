@@ -1,0 +1,15 @@
+{
+  "name": "Talent Blitzkrieg",
+  "fullName": "Talent Blitzkrieg Consulting Services",
+  "contactEmail": "",
+  "address": "",
+  "linkedin": "",
+  "emailHint": "",
+  "landing": {
+    "hideHeroFooter": true,
+    "hideInstitutionsHeading": true,
+    "stats": {
+      "students": { "value": 100000, "label": "Students registered" }
+    }
+  }
+}

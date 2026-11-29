@@ -11,10 +11,12 @@
  *   submitCombined(language, source, testCases, options, mode)
  *                                                  online-judge style: all input in one run,
  *                                                  output split back into the test cases
+ *   execute(language, source, stdin, limits)       one program on exactly this input, with everything the
+ *                                                  engine reports (nothing compared; THROWS on failure)
  *
  * Configuration (backend/.env): JUDGE0_HOST, JUDGE0_AUTH_HEADER, JUDGE0_AUTH_TOKEN.
  *
- * Every function resolves to a result object. Failures come back as
+ * Every function but xecute resolves to a result object. Failures come back as
  * `{ success: false, error }` and are not thrown.
  */
 const axios = require("axios");
@@ -610,6 +612,82 @@ async function submitCodeCombined(
   }
 }
 
+/**
+ * Runs one program once on exactly the input given, and reports everything the engine says about it.
+ * Unlike the functions above it compares nothing and decides nothing: the caller has the expected
+ * output and the rules (the practice arena cuts the output into one answer per test).
+ *
+ * `options` (seconds, seconds, KB) are passed to the engine as they are, so the caller keeps them
+ * inside the engine's own maximums. It throws when the engine cannot be reached or does not answer
+ * in time; the caller decides what the student is told.
+ *
+ * @returns {{statusId: number, status: string, stdout: string, stderr: string, compileOutput: string,
+ *            message: string, time: number, memory: number}}  time in seconds, memory in KB
+ */
+async function executeProgram(language, sourceCode, stdin, { timeLimit = 2, wallTimeLimit, memoryLimit = 128000 } = {}) {
+  assertConfigured();
+  const language_id = LANGUAGE_IDS[language];
+  if (!language_id) throw new Error(`Unsupported language: ${language}`);
+  if (!sourceCode) throw new Error("source_code is required");
+
+  const request = {
+    source_code: Buffer.from(sourceCode).toString("base64"),
+    language_id,
+    stdin: Buffer.from(stdin || "").toString("base64"),
+    cpu_time_limit: timeLimit,
+    memory_limit: memoryLimit,
+    ...(wallTimeLimit ? { wall_time_limit: wallTimeLimit } : {}),
+  };
+  const waitMs = ((wallTimeLimit || timeLimit * 2) + 30) * 1000;
+  const options = { headers: JUDGE0_HEADERS, maxBodyLength: Infinity, maxContentLength: Infinity, timeout: waitMs };
+  const isFinished = (data) => data && data.status && data.status.id !== 1 && data.status.id !== 2;
+
+  // Ask the engine to answer when it is done: one request, no waiting between looks (a plain submit
+  // and poll costs a second or more per run). An engine that has switched this off answers 400, and
+  // then the program is sent without it and looked at until it finishes.
+  let result = null;
+  let token = null;
+  try {
+    const answered = await axios.post(`${JUDGE0_API_URL}/submissions?base64_encoded=true&wait=true`, request, options);
+    if (isFinished(answered.data)) result = answered.data;
+    else token = answered.data.token;
+  } catch (error) {
+    if (error.response?.status !== 400) throw error;
+  }
+  if (!result && !token) {
+    const created = await axios.post(`${JUDGE0_API_URL}/submissions?base64_encoded=true`, request, options);
+    token = created.data.token;
+  }
+
+  // Wait for it, a little longer between looks, for as long as the engine could take
+  if (!result) {
+    const startedAt = Date.now();
+    let delay = 300;
+    while (Date.now() - startedAt < waitMs) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay + 200, 1000);
+      const polled = await axios.get(`${JUDGE0_API_URL}/submissions/${token}?base64_encoded=true`, options);
+      if (isFinished(polled.data)) {
+        result = polled.data;
+        break;
+      }
+    }
+  }
+  if (!result) throw new Error("The code execution engine did not finish in time");
+
+  const decode = (value) => (value ? Buffer.from(value, "base64").toString("utf-8") : "");
+  return {
+    statusId: result.status.id,
+    status: result.status.description || "",
+    stdout: decode(result.stdout),
+    stderr: decode(result.stderr),
+    compileOutput: decode(result.compile_output),
+    message: decode(result.message),
+    time: Number.parseFloat(result.time) || 0,
+    memory: result.memory || 0,
+  };
+}
+
 /** True when the engine's address is set (JUDGE0_HOST). */
 const isConfigured = () => Boolean(JUDGE0_API_URL);
 
@@ -636,6 +714,7 @@ module.exports = {
   run: runCode,
   submit: submitCode,
   submitCombined: submitCodeCombined,
+  execute: executeProgram,
   isConfigured,
   read: readReport,
 };

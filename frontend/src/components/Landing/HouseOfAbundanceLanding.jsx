@@ -24,7 +24,7 @@ import landingConfig from './landingConfig';
  *
  * What changes with the data, not the code (src/brand/institutions/houseofabundance/brand.json):
  *   landing.stats / numberLocale   the numbers under the hero (1,00,000+ students, ...)
- *   landing.video                  { src, title } the video section; the section is left out without it
+ *   landing.video                  { src, title } the video section; without it the sample video of landingConfig is shown
  *   landing.footerTitle            the name at the top of the footer
  *
  * (The paragraph in brand.json "about.text" belongs to the About page, /about, not to this page.)
@@ -37,7 +37,8 @@ const HouseOfAbundanceLanding = () => {
   const { token, navigate } = useLandingShell();
   const hero = useHeroScroll();
   const landing = brand.institution.landing || {};
-  const video = landing.video && landing.video.src ? landing.video : null;
+  // The institution's own video, else the sample video every landing page shares (landingConfig)
+  const video = landing.video && landing.video.src ? landing.video : landingConfig.media.demo ? { src: landingConfig.media.demo } : null;
 
   if (token) return null;
 

@@ -215,7 +215,7 @@ function applyRateLimit(req, res, next, timestampMap, cooldownMs, limitType) {
 
 /**
  * Submission rate limiter (5-second cooldown)
- * For: submit-code, submit-code-combined, cohort submissions, practice arena submissions
+ * For: submit-code, submit-code-combined, cohort submissions
  */
 const submissionRateLimiter = createRateLimiter(
   submissionTimestamps,

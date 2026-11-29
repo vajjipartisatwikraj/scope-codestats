@@ -1,9 +1,8 @@
 /**
- * Code execution endpoints for programming code, wired by three route files:
+ * Code execution endpoints for programming code, wired by two route files:
  *
  *   routes/compiler.js                /api/compiler/run, /submit, /submit-combined
  *   routes/cohorts/question.routes.js /api/cohorts/submit-code-combined (question editor)
- *   routes/practiceArena.js           /api/practice-arena/run-code, /submit-code-combined
  *
  *   runCode              one program with custom input
  *   submitCode           a program against test cases

@@ -1,111 +1,61 @@
-const mongoose = require('mongoose');
-const Schema = mongoose.Schema;
+const mongoose = require("mongoose");
 
 /**
- * ⚠️ CASCADE DELETE NOTICE:
- * This model has a reference to User model via 'user' field.
- * When a User is deleted, all PASubmission documents with matching 'user' field
- * are automatically deleted via cascade deletion middleware in User.js
- * 
- * Related deletion query: PASubmission.deleteMany({ user: userId })
+ * PASubmission: one Submit of a student on a practice arena problem (collection `pasubmissions`).
+ * It is the only practice arena data in the database: the problems themselves, with their test
+ * cases, live in S3 (services/practiceArena/). A Run is never stored.
+ *
+ *   user          the student
+ *   questionId    the problem's id in the catalogue (its folder name, for example "fair-token-boost")
+ *   category      the topic folder it was in
+ *   title         its title when it was submitted
+ *   language, code
+ *   status        accepted | wrong_answer | time_limit | memory_limit | runtime_error | compile_error | error
+ *   passed, total how many of the hidden tests the code passed, and how many there are
+ *   failedCase    the first hidden test that failed (1 is the first), null when all passed
+ *   executionTime milliseconds, as the engine reported them for the whole run
+ *   memoryUsed    KB, the same
+ *   marks         what the problem is worth, as it was when submitted
+ *   score         what this submission earned: all the marks when accepted, otherwise 0. Kept here until
+ *                 the practice arena counts toward the platform score; nothing reads it yet.
+ *   message       the compile or runtime error, shortened, for the student
+ *   byStaff       an admin or a teacher sent it: it does not count in "students who attempted or solved"
+ *
+ * CASCADE DELETE: User.js deletes a user's PASubmission documents when the user is deleted.
  */
+const STATUSES = ["accepted", "wrong_answer", "time_limit", "memory_limit", "runtime_error", "compile_error", "error"];
 
-const PASubmissionSchema = new Schema({
-  // References
-  user: {
-    type: Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
+const paSubmissionSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    questionId: { type: String, required: true, trim: true },
+    category: { type: String, default: "" },
+    title: { type: String, default: "" },
+    language: { type: String, required: true },
+    code: { type: String, required: true },
+    status: { type: String, enum: STATUSES, required: true },
+    passed: { type: Number, default: 0 },
+    total: { type: Number, default: 0 },
+    failedCase: { type: Number, default: null },
+    executionTime: { type: Number, default: 0 },
+    memoryUsed: { type: Number, default: 0 },
+    marks: { type: Number, default: 0 },
+    score: { type: Number, default: 0 },
+    message: { type: String, default: "" },
+    byStaff: { type: Boolean, default: false },
   },
-  test: {
-    type: Schema.Types.ObjectId,
-    ref: 'PATest',
-    required: true
-  },
-  question: {
-    type: Schema.Types.ObjectId,
-    ref: 'PAQuestion',
-    required: true
-  },
-  
-  // Submission details
-  submissionType: {
-    type: String,
-    enum: ['mcq', 'programming'],
-    required: true
-  },
-  
-  // MCQ specific fields
-  selectedOption: {
-    type: Schema.Types.ObjectId,
-    ref: 'PAQuestion.options'
-  },
-  
-  // Programming specific fields
-  code: {
-    type: String
-  },
-  language: {
-    type: String
-  },
-  testCaseResults: [{
-    input: String,
-    expectedOutput: String,
-    actualOutput: String,
-    passed: Boolean,
-    executionTime: Number,
-    memory: Number
-  }],
-  
-  // Result data
-  isCorrect: {
-    type: Boolean,
-    default: false
-  },
-  score: {
-    type: Number,
-    default: 0
-  },
-  // Points earned based on scoring tiers (for performance-based scoring)
-  pointsEarned: {
-    type: Number,
-    default: 0
-  },
-  // Which scoring tier was achieved (for display/analytics)
-  tierAchieved: {
-    type: Number, // Index of the tier in scoringTiers array, or -1 for minimum points
-    default: -1
-  },
-  testCasesPassed: {
-    type: Number,
-    default: 0
-  },
-  totalTestCases: {
-    type: Number,
-    default: 0
-  },
-  
-  // Status
-  status: {
-    type: String,
-    enum: ['pending', 'accepted', 'wrong_answer', 'compilation_error', 'runtime_error', 'time_limit_exceeded'],
-    default: 'pending'
-  },
-  
-  // Time tracking
-  submittedAt: {
-    type: Date,
-    default: Date.now
-  },
-  timeTaken: {
-    type: Number,
-    default: 0
-  }
-}, {
-  timestamps: true
-});
+  { timestamps: true, collection: "pasubmissions" }
+);
 
-// Add index for faster lookups
-PASubmissionSchema.index({ test: 1, question: 1, user: 1 });
+// A student's submissions of one problem, newest first; and "has this student solved it"
+paSubmissionSchema.index({ user: 1, questionId: 1, createdAt: -1 });
+// A student's progress over the whole catalogue
+paSubmissionSchema.index({ user: 1, status: 1 });
+// How a problem is doing for everybody, and the list of everyone's submissions of it (newest first)
+paSubmissionSchema.index({ questionId: 1, status: 1 });
+paSubmissionSchema.index({ questionId: 1, createdAt: -1 });
 
-module.exports = mongoose.model('PASubmission', PASubmissionSchema); 
+const PASubmission = mongoose.model("PASubmission", paSubmissionSchema);
+PASubmission.STATUSES = STATUSES;
+
+module.exports = PASubmission;

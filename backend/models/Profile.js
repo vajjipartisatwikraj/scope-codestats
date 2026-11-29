@@ -23,7 +23,7 @@ const EXTERNAL_PLATFORMS = [
   "hackerrank",
   "github",
 ];
-// Internal platform computed from cohorts / practice arena. Needs no username.
+// Internal platform computed from cohorts. Needs no username.
 const INTERNAL_PLATFORMS = ["scopecodestats"];
 const PLATFORMS = [...EXTERNAL_PLATFORMS, ...INTERNAL_PLATFORMS];
 

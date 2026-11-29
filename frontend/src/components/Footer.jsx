@@ -6,6 +6,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import useMediaQuery from '../hooks/useMediaQuery';
 import BatteryIndicator from './custom-components/BatteryIndicator';
 import ConnectionStatus from './speechX/shared/ConnectionStatus';
+import { isProblemPath } from '../utils/problemRoutes';
 import './Footer.css';
 
 /**
@@ -39,15 +40,14 @@ const Footer = () => {
   const isPublicPage = location.pathname.startsWith('/public-profile/');
   // A running speech test section: the one page where the connection and the battery are shown
   const isRunningSpeechTest = /^\/speech-tests\/[^/]+\/sections\/[^/]+\/?$/.test(location.pathname);
-  const isCohortProblemPage = /^\/cohorts\/[^/]+\/modules\/[^/]+\/questions\/[^/]+$/.test(location.pathname);
-  const isTestPage = location.pathname.startsWith('/practice-arena/tests/');
+  const isProblemPage = isProblemPath(location.pathname);
   // Speech test setup, section list and question screens run without the sidebar.
   const isSpeechTestFlowPage = /^\/speech-tests\/[^/]+(\/setup|\/feedback|\/sections\/[^/]+(\/results)?)?$/.test(
     location.pathname
   );
 
   const shouldShowNavigation =
-    token && !isAuthPage && !isCohortProblemPage && !isTestPage && !isPublicPage && !isSpeechTestFlowPage;
+    token && !isAuthPage && !isProblemPage && !isPublicPage && !isSpeechTestFlowPage;
 
   // Follow the sidebar through the classes it puts on the body
   useEffect(() => {

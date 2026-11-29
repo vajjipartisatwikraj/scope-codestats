@@ -1,0 +1,471 @@
+/*
+ * Practice arena (routes /practice-arena and /admin/practice-arena)
+ *
+ * Plain CSS on the design tokens (--ds-*), on top of the shared kit in components/ui/ui.css. The
+ * student's page is a two-column layout: the problem list at the left and, at the right, the
+ * person's streak on a calendar (a kit card that stays in view). The list is a table with no
+ * borders, one airy line per problem on alternating tones. Text here is regular weight and small:
+ * the weight is kept for the title and the numbers that matter.
+ */
+.pa {
+  --pa-section-gap: 24px;
+  --pa-row-height: 44px;
+  /* Widths of the list's columns, shared by the rows and the labels fixed above them */
+  --pa-col-status: 56px;
+  --pa-col-acceptance: 112px;
+  --pa-col-difficulty: 104px;
+  --pa-col-freq: 128px;
+}
+@media (hover: none), (pointer: coarse) {
+  .pa {
+    --pa-row-height: 52px;
+  }
+}
+
+/* The kit's pill controls are heavier than this page needs: lighter and a size smaller */
+.pa .ui-select[data-variant='pill'] .ui-select__control,
+.pa .pt__item,
+.pa .ui-chip {
+  font: var(--ds-type-body-sm);
+  font-weight: 500;
+}
+
+/* ---- Layout ---------------------------------------------------------------------------------------- */
+.pa-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .pa-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  /* The streak starts level with the heading and stays there while the list scrolls, under the navbar */
+  .pa-rail {
+    position: sticky;
+    top: 68px;
+    max-height: calc(100vh - 84px);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .pa-rail::-webkit-scrollbar {
+    display: none;
+  }
+}
+.pa-main {
+  min-width: 0;
+}
+.pa-rail {
+  min-width: 0;
+}
+
+/* ---- Tags and topics --------------------------------------------------------------------------------- */
+.pa-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+.pa-tags__list {
+  display: flex;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pa-tags .ui-chip {
+  height: 32px;
+  padding: 0 14px;
+  gap: 8px;
+}
+.pa-tags__count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-high);
+  color: var(--ds-muted);
+  font: var(--ds-type-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ui-chip[data-selected='true'] .pa-tags__count {
+  background-color: var(--ds-surface);
+  color: var(--ds-accent-text);
+}
+.pa-tags__caret {
+  transition: transform 160ms var(--ds-ease, ease);
+}
+.pa-tags__caret[data-open='true'] {
+  transform: rotate(180deg);
+}
+.pa-tags > .ui-button {
+  flex: none;
+}
+
+.pa-topics {
+  margin: 0 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pa-topics::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- Toolbar (the kit's AdminTop row) ------------------------------------------------------------------ */
+.pa-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+  color: var(--ds-muted);
+  font: var(--ds-type-body-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pa-counter strong {
+  color: var(--ds-text);
+  font-weight: 600;
+}
+
+/* The labels of the columns, fixed under the toolbar: the same columns as the rows */
+.pa-columns {
+  display: grid;
+  grid-template-columns: var(--pa-col-status) minmax(0, 1fr) var(--pa-col-acceptance) var(--pa-col-difficulty) var(--pa-col-freq);
+  padding-top: 4px;
+  color: var(--ds-muted);
+  font: var(--ds-type-caption);
+}
+.pa-columns > span {
+  padding: 4px 16px;
+  white-space: nowrap;
+}
+.pa-columns .pa-columns__status {
+  padding: 0;
+}
+
+/* ---- The list ------------------------------------------------------------------------------------------ */
+.pa-table {
+  margin-top: -6px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  table-layout: fixed;
+}
+/* A header with no height: it keeps the columns and the names for assistive technology and takes no room */
+.pa-table__head th {
+  height: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+.pa-table td {
+  height: var(--pa-row-height);
+  padding: 0 16px;
+  font: var(--ds-type-body-sm);
+  color: var(--ds-muted);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Alternating tones, no borders; the ends of a row are round */
+.pa-table tbody tr:nth-child(odd) td {
+  background-color: var(--ds-surface);
+}
+.pa-table tbody td:first-child {
+  border-radius: var(--ds-radius-md) 0 0 var(--ds-radius-md);
+}
+.pa-table tbody td:last-child {
+  border-radius: 0 var(--ds-radius-md) var(--ds-radius-md) 0;
+}
+.pa-table__row {
+  cursor: pointer;
+}
+.pa-table__row:hover td,
+.pa-table tbody tr:nth-child(odd):hover td,
+.pa-table__row:focus-within td {
+  background-color: var(--ds-raised);
+}
+.pa-table__status {
+  width: var(--pa-col-status);
+  padding-right: 0;
+}
+.pa-table__acceptance {
+  width: var(--pa-col-acceptance);
+  font-variant-numeric: tabular-nums;
+}
+.pa-table__difficulty {
+  width: var(--pa-col-difficulty);
+}
+.pa-table__freq {
+  width: var(--pa-col-freq);
+}
+.pa-table__problem {
+  color: var(--ds-text);
+  font: var(--ds-type-body);
+}
+.pa-table__number {
+  margin-right: 8px;
+  color: var(--ds-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.pa-table__title {
+  color: var(--ds-text);
+  font-weight: 400;
+  text-decoration: none;
+}
+.pa-table__title:hover {
+  color: var(--ds-accent-text);
+}
+.pa-table__title:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-xs);
+}
+
+/* Where you stand: solved is green, attempted a muted clock, not started the quietest circle; each has its icon and a hidden word */
+.pa-mark {
+  display: inline-flex;
+  color: var(--ds-subtle);
+}
+.pa-mark[data-status='solved'] {
+  color: var(--ds-success);
+}
+.pa-mark[data-status='attempted'] {
+  color: var(--ds-muted);
+}
+
+/* Difficulty is a word in its colour */
+.pa-difficulty {
+  font: var(--ds-type-body-sm);
+  font-weight: 500;
+}
+.pa-difficulty[data-tone='success'] {
+  color: var(--ds-success);
+}
+.pa-difficulty[data-tone='warning'] {
+  color: var(--ds-warning);
+}
+.pa-difficulty[data-tone='danger'] {
+  color: var(--ds-danger);
+}
+
+/* How often students try it: thin vertical lines, the solved share in the accent */
+.pa-lines {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+}
+.pa-lines__line {
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  background-color: var(--ds-high);
+}
+.pa-lines__line[data-state='attempted'] {
+  background-color: var(--ds-subtle);
+}
+.pa-lines__line[data-state='solved'] {
+  background-color: var(--ds-accent);
+}
+
+@media (max-width: 899.95px) {
+  .pa {
+    --pa-col-freq: 0px;
+  }
+  .pa-table__freq {
+    display: none;
+  }
+}
+@media (max-width: 599.95px) {
+  .pa {
+    --pa-col-acceptance: 0px;
+    --pa-col-status: 48px;
+    --pa-col-difficulty: 92px;
+  }
+  .pa-table__acceptance {
+    display: none;
+  }
+  .pa-table td,
+  .pa-columns > span {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* ---- The streak card ------------------------------------------------------------------------------------- */
+.pa-card.ui-card {
+  padding: 20px;
+}
+.pa-card .ui-card__title {
+  font: var(--ds-type-body);
+  font-weight: 600;
+}
+/* A small calendar: 26px days in the caption size, a month title in body-small */
+.pa-card .mcal {
+  --mcal-cell: 26px;
+  --mcal-font: var(--ds-type-caption);
+  --mcal-title-font: var(--ds-type-body-sm);
+}
+.pa-card .mcal__title {
+  font-weight: 600;
+}
+.pa-card .mcal__head {
+  margin-bottom: 4px;
+}
+.pa-card .mcal__button {
+  width: 28px;
+  height: 28px;
+}
+.pa-streak {
+  margin: 0 0 14px;
+}
+.pa-streak__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pa-streak__flame {
+  flex: none;
+  color: var(--ds-subtle);
+}
+.pa-streak__flame[data-lit='true'] {
+  color: var(--ds-warning);
+}
+.pa-streak__figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+.pa-streak__number {
+  font: var(--ds-type-numeral-m);
+  letter-spacing: var(--ds-tracking-numeral-m);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text);
+}
+.pa-streak__unit {
+  color: var(--ds-muted);
+  font: var(--ds-type-caption);
+}
+.pa-streak__facts {
+  margin: 4px 0 0;
+  color: var(--ds-muted);
+  font: var(--ds-type-caption);
+}
+.pa-calendar {
+  padding-top: 14px;
+  border-top: 1px solid var(--ds-line);
+  transition: opacity 150ms var(--ds-ease, ease);
+}
+.pa-calendar[data-loading='true'] {
+  pointer-events: none;
+}
+.pa-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ds-muted);
+  font: var(--ds-type-caption);
+}
+.pa-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pa-legend__mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--ds-radius-pill);
+}
+.pa-legend__mark[data-kind='filled'] {
+  background-color: var(--ds-accent);
+}
+.pa-legend__mark[data-kind='ring'] {
+  box-shadow: inset 0 0 0 2px var(--ds-accent);
+}
+
+/* ---- Management (admin) -------------------------------------------------------------------------- */
+.pa-admin-id {
+  font: var(--ds-type-caption);
+  color: var(--ds-muted);
+}
+
+/* One problem of an upload: its name, where it goes and how it went */
+.pa-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pa-upload__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ds-line);
+}
+.pa-upload__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ds-line);
+}
+.pa-upload__name {
+  margin: 0;
+  font: var(--ds-type-label);
+  color: var(--ds-text);
+  overflow-wrap: anywhere;
+}
+.pa-upload__where {
+  margin: 0;
+  font: var(--ds-type-caption);
+  color: var(--ds-muted);
+  grid-column: 1;
+}
+.pa-upload__badge {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.pa-upload__issues {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font: var(--ds-type-body-sm);
+  color: var(--ds-muted);
+}
+.pa-upload__topic {
+  max-width: 320px;
+}
+.pa-upload__picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.pa-upload__picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-tags__caret,
+  .pa-calendar {
+    transition: none;
+  }
+}

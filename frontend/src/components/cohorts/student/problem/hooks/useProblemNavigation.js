@@ -1,32 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../../../contexts/AuthContext';
-import { withExamSession } from '../../../../../utils/examSession';
-import * as api from '../api/problemApi';
 
 /** The module has used several names for "solved"; any of them counts */
-export const isSolvedItem = (item) => Boolean(item.isSolved || item.solved || item.status === 'accepted' || item.userStatus === 'accepted');
+export const isSolvedItem = (item) => Boolean(item.isSolved || item.solved || item.status === 'accepted' || item.status === 'solved' || item.userStatus === 'accepted');
 
 /**
- * Moving between the questions of the module: the list for the problem list, the position of the
- * open question, and previous, next and choose-one. Every hop stays in this tab and keeps the exam
- * flag, so an exam keeps its fullscreen and its countdown.
+ * Moving between the questions of the list the open question belongs to (a cohort's module, or the
+ * practice arena): the list for the problem list, the position of the open question, and previous,
+ * next and choose-one. Every hop stays in this tab and keeps the exam flag, so an exam keeps its
+ * fullscreen and its countdown.
  *
  * Previous is Ctrl or Cmd + Shift + , and next is Ctrl or Cmd + Shift + .
  *
- *   refreshKey   change it (when the question is solved) to read the module again
+ *   source       where the problems come from (source/cohortSource.js)
+ *   ids          the ids of the open question
+ *   examSession  this tab is an exam
+ *   refreshKey   change it (when the question is solved) to read the list again
  */
-export default function useProblemNavigation({ cohortId, moduleId, questionId, examSession, refreshKey }) {
+export default function useProblemNavigation({ source, ids, examSession, refreshKey }) {
   const { token } = useAuth();
+  const { api } = source;
   const navigate = useNavigate();
   const [state, setState] = useState({ questions: [], loading: false });
+  const { questionId } = ids;
 
   useEffect(() => {
-    if (!cohortId || !moduleId || !token) return undefined;
+    if (!source.canListNeighbours(ids) || !token) return undefined;
     let current = true;
     setState((previous) => ({ ...previous, loading: true }));
     api
-      .fetchModule(token, { cohortId, moduleId })
+      .fetchModule(token, ids)
       .then((module) => current && setState({ questions: module?.questions || [], loading: false }))
       .catch((error) => {
         console.error('Error fetching module questions:', error);
@@ -35,7 +39,7 @@ export default function useProblemNavigation({ cohortId, moduleId, questionId, e
     return () => {
       current = false;
     };
-  }, [cohortId, moduleId, questionId, token, refreshKey]);
+  }, [api, source, ids, token, refreshKey]);
 
   const { questions, loading } = state;
   const index = questions.findIndex((entry) => entry._id === questionId);
@@ -44,9 +48,9 @@ export default function useProblemNavigation({ cohortId, moduleId, questionId, e
 
   const go = useCallback(
     (target) => {
-      if (target && target._id !== questionId) navigate(withExamSession(`/cohorts/${cohortId}/modules/${moduleId}/questions/${target._id}`, examSession));
+      if (target && target._id !== questionId) navigate(source.questionPath(ids, target._id, examSession));
     },
-    [navigate, cohortId, moduleId, questionId, examSession]
+    [navigate, source, ids, questionId, examSession]
   );
   const goPrevious = useCallback(() => hasPrevious && go(questions[index - 1]), [hasPrevious, go, questions, index]);
   const goNext = useCallback(() => hasNext && go(questions[index + 1]), [hasNext, go, questions, index]);

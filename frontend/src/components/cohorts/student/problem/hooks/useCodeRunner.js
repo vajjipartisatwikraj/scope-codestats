@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../../../contexts/AuthContext';
 import { runSqlQuery, submitSqlQuery, toSqlErrorMessage } from '../../../../../services/sqlQuestionApi';
-import * as api from '../api/problemApi';
 import { startingCode } from '../model/languages';
 import { interpretExecution } from '../model/results';
 
@@ -18,14 +17,16 @@ const NO_RESULTS = { id: 0, results: [], summary: null, failed: false, message: 
  * keeps its own draft), running the visible test cases, running with their own input, submitting,
  * and the same for a SQL query. It owns the results the console shows.
  *
- *   ids          { cohortId, moduleId, questionId }
+ *   source       where the problems come from (source/cohortSource.js): its api runs and submits
+ *   ids          the ids of the open question ({ cohortId, moduleId, questionId } for a cohort)
  *   problem      the result of useProblem
  *   editorRef    the editor's handle; getCodeForSubmission() returns the code without fill-in-the-blank markers
  *
  * Run is Ctrl or Cmd + ' and Submit is Ctrl or Cmd + Enter (not while something is running, and not
  * for Submit on the custom input tab of a programming question).
  */
-export default function useCodeRunner({ ids, problem, editorRef }) {
+export default function useCodeRunner({ source, ids, problem, editorRef }) {
+  const { api } = source;
   const { token } = useAuth();
   const navigate = useNavigate();
   const { question, submissions, sqlContext, loading, addSubmission, refreshSubmissions } = problem;
@@ -108,17 +109,17 @@ export default function useCodeRunner({ ids, problem, editorRef }) {
       toast.error('No test cases available for this question');
       return null;
     }
-    const source = sourceCode();
+    const program = sourceCode();
     setRunning(true);
     setOutcome(NO_RESULTS);
     try {
       if (submission) {
-        const saved = await api.submitProgramming(token, ids, { code: source, language });
+        const saved = await api.submitProgramming(token, ids, { code: program, language });
         const result = interpretExecution(saved.execution, { submission: true });
         setOutcome({ ...result, submission: true, id: ++runCount.current });
         return { saved };
       }
-      const response = await api.runWithQuestion({ language, code: source, questionId: ids.questionId });
+      const response = await api.runWithQuestion({ language, code: program, questionId: ids.questionId });
       setOutcome({ ...interpretExecution(response, { submission: false }), submission: false, id: ++runCount.current });
       return {};
     } catch (error) {
@@ -154,11 +155,11 @@ export default function useCodeRunner({ ids, problem, editorRef }) {
       toast.error('Please enter custom input');
       return;
     }
-    const source = sourceCode();
+    const program = sourceCode();
     setRunning(true);
     setCustomOutput(null);
     try {
-      const response = await api.runWithCustomInput({ language, code: source, input: customInput });
+      const response = await api.runWithCustomInput({ language, code: program, input: customInput });
       if (response.success) {
         const { output, time, memory, status } = response.result;
         setCustomOutput({ output: output || '', error: null, time, memory, status });

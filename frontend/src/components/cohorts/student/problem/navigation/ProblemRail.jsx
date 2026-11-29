@@ -12,26 +12,26 @@ import './navigation.css';
 
 /**
  * The 60px rail at the left of the problem screen, drawn on the accent: the logo, the way out (the
- * dashboard, or the question list during an exam, which keeps the exam's fullscreen), the previous
- * and next question of the module (the numbered boxes of the top strip, ProblemPager, jump to any
+ * dashboard, the cohort, the practice arena list, or the question list during an exam, which keeps the exam's fullscreen), the previous
+ * and next question of the list (the numbered boxes of the top strip, ProblemPager, jump to any
  * question) and the theme switch. Its buttons carry the Daylight
  * palette so they are white with dark icons on the accent in both themes.
  *
  *   nav            the result of useProblemNavigation
- *   examSession    this tab is an exam: the way out goes back to the questions
- *   staff          an admin or a teacher: the way out goes back to the cohort
+ *   leaveLabel     what the way out says (the source decides, see source/cohortSource.js)
+ *   leaveIcon      'home' | 'back'
  *   onLeave        the way out
  *   darkMode, onToggleTheme   the theme and its switch
  */
-export default function ProblemRail({ nav, examSession, staff = false, onLeave, darkMode, onToggleTheme }) {
+export default function ProblemRail({ nav, leaveLabel, leaveIcon = 'home', onLeave, darkMode, onToggleTheme }) {
   return (
     <nav className="ps-rail" aria-label="Question navigation">
       <div className="ps-rail__group" data-theme="daylight">
         <span className="ps-rail__logo">
           <img src={brand.platform.logo} alt={brand.platform.name} />
         </span>
-        <IconButton label={examSession ? 'Back to the questions' : staff ? 'Back to the cohort' : 'Back to the dashboard'} size="sm" onClick={onLeave}>
-          {examSession ? <ArrowLeftIcon size={18} weight="regular" aria-hidden="true" /> : <HouseIcon size={18} weight="regular" aria-hidden="true" />}
+        <IconButton label={leaveLabel} size="sm" onClick={onLeave}>
+          {leaveIcon === 'back' ? <ArrowLeftIcon size={18} weight="regular" aria-hidden="true" /> : <HouseIcon size={18} weight="regular" aria-hidden="true" />}
         </IconButton>
       </div>
       <div className="ps-rail__group" data-theme="daylight">

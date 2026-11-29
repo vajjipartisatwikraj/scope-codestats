@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft';
 import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise';
-import { IconButton, Notice, PillTabs, SelectField, EmptyState } from '../../../../ui';
+import { toast } from 'react-toastify';
+import { EmptyState, IconButton, Notice, Pagination, PillTabs, SelectField, SkeletonRows } from '../../../../ui';
 import { ProgressBar } from '../../../../custom-components';
 import SectionFrame from '../shared/SectionFrame';
 import { languageName } from '../model/languages';
@@ -27,18 +28,18 @@ function Overview({ list, label }) {
   );
 }
 
-/** Your own five submissions: a notice when the limit is near, then the table */
-function MySubmissions({ list, mcq, onOpen }) {
+/** Your own submissions: a notice when the limit (if there is one) is near, then the table */
+function MySubmissions({ list, mcq, limit, onOpen }) {
   const [sort, setSort] = useState(NO_SORT);
   const rows = useMemo(() => arrangeSubmissions(list, { sort }), [list, sort]);
   if (list.length === 0) {
     return <EmptyState compact icon={<ClockCounterClockwiseIcon size={28} weight="regular" />} title="No submissions yet" text="Submit your solution and it will appear here." />;
   }
-  const left = SUBMISSION_LIMIT - list.length;
+  const left = limit ? limit - list.length : Infinity;
   return (
     <div className="ps-stack">
-      {!mcq && list.length >= SUBMISSION_LIMIT - 1 ? (
-        <Notice tone={left <= 0 ? 'warning' : 'info'} title={left <= 0 ? `Submission limit reached (${SUBMISSION_LIMIT} of ${SUBMISSION_LIMIT})` : `${list.length} of ${SUBMISSION_LIMIT} submissions used`}>
+      {!mcq && limit && list.length >= limit - 1 ? (
+        <Notice tone={left <= 0 ? 'warning' : 'info'} title={left <= 0 ? `Submission limit reached (${limit} of ${limit})` : `${list.length} of ${limit} submissions used`}>
           {left <= 0 ? 'Your next submission replaces the oldest one.' : `You have ${left} submission${left === 1 ? '' : 's'} left.`}
         </Notice>
       ) : null}
@@ -85,6 +86,49 @@ function AllSubmissions({ list, mcq, onOpen }) {
   );
 }
 
+/** The statuses a submission can have, for the filter of a list the server pages */
+const STATUS_OPTIONS = ['accepted', 'wrong_answer', 'time_limit', 'memory_limit', 'runtime_error', 'compile_error'];
+
+/**
+ * Everyone's submissions when the server sends them a page at a time: the language and status filters,
+ * the time and memory sort and the page are all asked of the server (the list has no code, so a page
+ * stays small), and a row opens through `onOpen`, which reads that submission with its code.
+ */
+function PagedSubmissions({ data, languages, mcq, onOpen }) {
+  const { items, total, loading, loaded, query, setQuery } = data;
+  if (!loaded || (loading && items.length === 0)) return <SkeletonRows count={5} height={44} />;
+  const filtered = query.language !== 'all' || query.status !== 'all';
+  return (
+    <div className="ps-stack">
+      <p className="ps-overview__figures">
+        <span><strong>{total}</strong> {total === 1 ? 'submission' : 'submissions'}{filtered ? ' match' : ''}</span>
+      </p>
+      <div className="ps-filters">
+        <SelectField variant="pill" aria-label="Language" value={query.language} onChange={(event) => setQuery({ language: event.target.value, page: 1 })}>
+          <option value="all">All languages</option>
+          {languages.map((key) => (
+            <option key={key} value={key}>{languageName(key)}</option>
+          ))}
+        </SelectField>
+        <SelectField variant="pill" aria-label="Status" value={query.status} onChange={(event) => setQuery({ status: event.target.value, page: 1 })}>
+          <option value="all">All statuses</option>
+          {STATUS_OPTIONS.map((key) => (
+            <option key={key} value={key}>{key.replace('_', ' ')}</option>
+          ))}
+        </SelectField>
+      </div>
+      {items.length === 0 ? (
+        <EmptyState compact icon={<ClockCounterClockwiseIcon size={28} weight="regular" />} title={filtered ? 'No submissions match' : 'No submissions yet'} text={filtered ? 'Try a different language or status.' : 'Check back later.'} />
+      ) : (
+        <div aria-busy={loading ? 'true' : undefined}>
+          <SubmissionTable rows={items} showUser mcq={mcq} sort={query.sort} onSort={(field) => setQuery({ sort: nextSort(query.sort, field), page: 1 })} onOpen={onOpen} />
+          <Pagination page={query.page} pageSize={query.pageSize} total={total} onPage={(page) => setQuery({ page })} onPageSize={(pageSize) => setQuery({ pageSize, page: 1 })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * The Submissions section: your submissions, and (once you have solved the question, or if you are
  * staff) everyone's, each opening in full with its code. The list of all students is read the first
@@ -92,11 +136,13 @@ function AllSubmissions({ list, mcq, onOpen }) {
  *
  *   question      the question (its type and options)
  *   submissions   your submissions
- *   allUsers      { items, load } from useAllSubmissions
+ *   allUsers      the result of useAllSubmissions (the whole list, or one page at a time when `allUsers.paged`)
  *   unlocked      the student may see the others' submissions
+ *   allStudents   this source has the list of all students at all (the practice arena has none)
+ *   limit         how many submissions a student keeps (null: no limit, no notice)
  *   embedded      inside the statement pane (a phone)
  */
-export default function SubmissionsSection({ question, submissions, allUsers, unlocked, embedded }) {
+export default function SubmissionsSection({ question, submissions, allUsers, unlocked, allStudents = true, limit = SUBMISSION_LIMIT, embedded }) {
   const [tab, setTab] = useState('mine');
   const [open, setOpen] = useState(null);
   const mcq = question.type === 'mcq';
@@ -110,6 +156,16 @@ export default function SubmissionsSection({ question, submissions, allUsers, un
     setTab(key);
   };
 
+  // A row of everyone's list may be without its code: read the submission, then show it
+  const openFromAll = async (row) => {
+    try {
+      setOpen(await allUsers.read(row));
+    } catch (error) {
+      console.error('Error reading the submission:', error);
+      toast.error('Could not open that submission');
+    }
+  };
+
   const lead = open ? (
     <>
       <IconButton label="Back to the submissions" size="sm" tone="plain" onClick={() => setOpen(null)}>
@@ -117,7 +173,7 @@ export default function SubmissionsSection({ question, submissions, allUsers, un
       </IconButton>
       <h2 className="ps-pane__title">Submission details</h2>
     </>
-  ) : (
+  ) : allStudents ? (
     <PillTabs
       items={[
         { key: 'mine', label: 'My submissions' },
@@ -128,6 +184,8 @@ export default function SubmissionsSection({ question, submissions, allUsers, un
       label="Whose submissions"
       size="sm"
     />
+  ) : (
+    <h2 className="ps-pane__title">My submissions</h2>
   );
 
   return (
@@ -136,12 +194,18 @@ export default function SubmissionsSection({ question, submissions, allUsers, un
         <SubmissionDetail submission={open} mcq={mcq} options={question.options} />
       ) : (
         <div className="ps-stack">
-          {!unlocked ? (
+          {allStudents && !unlocked ? (
             <Notice tone="info" title="Solve this question first">
               The list of all students unlocks once you have an accepted solution.
             </Notice>
           ) : null}
-          {tab === 'mine' ? <MySubmissions list={submissions} mcq={mcq} onOpen={setOpen} /> : <AllSubmissions list={allUsers.items} mcq={mcq} onOpen={setOpen} />}
+          {tab === 'mine' ? (
+            <MySubmissions list={submissions} mcq={mcq} limit={limit} onOpen={setOpen} />
+          ) : allUsers.paged ? (
+            <PagedSubmissions data={allUsers} languages={(question.languages || []).map((entry) => entry.name)} mcq={mcq} onOpen={openFromAll} />
+          ) : (
+            <AllSubmissions list={allUsers.items} mcq={mcq} onOpen={setOpen} />
+          )}
         </div>
       )}
     </SectionFrame>

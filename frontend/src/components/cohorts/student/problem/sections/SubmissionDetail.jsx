@@ -66,9 +66,16 @@ export default function SubmissionDetail({ submission, mcq, options }) {
 
       <div className="ps-figures">
         <Figure icon={<CheckCircleIcon size={20} weight="regular" />} label="Score" value={submission.score || 0} />
+        {submission.total ? <Figure icon={<CheckCircleIcon size={20} weight="regular" />} label="Tests passed" value={`${submission.passed || 0}/${submission.total}`} /> : null}
         {isMcq ? null : <Figure icon={<TimerIcon size={20} weight="regular" />} label="Time" value={formatTime(timeOf(submission))} />}
         {isMcq ? null : <Figure icon={<CpuIcon size={20} weight="regular" />} label="Memory" value={formatMemory(memoryOf(submission))} />}
       </div>
+
+      {submission.message ? (
+        <Notice tone="danger" title="What went wrong">
+          <pre className="ps-notice-code">{submission.message}</pre>
+        </Notice>
+      ) : null}
 
       {isMcq ? (
         <>

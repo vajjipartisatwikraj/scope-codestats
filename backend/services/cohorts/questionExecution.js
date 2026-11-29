@@ -4,7 +4,7 @@
  *
  * Used by every route that grades a student's code against a question's test cases:
  *   POST /api/cohorts/.../questions/:q/submit   (grades once, saves, and returns what to display)
- *   POST /api/compiler/execute-with-question    (runs without saving: Run in cohorts, tests in practice arena)
+ *   POST /api/compiler/execute-with-question    (runs without saving: Run in cohorts)
  *
  * The test cases always come from the database. The browser never sends them, so hidden
  * test cases are never exposed.

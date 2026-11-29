@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Box, Button, Tabs, Tab, CircularProgress } from "@mui/material";
 import { Save as SaveIcon, Close as CloseIcon, Download as DownloadIcon } from "@mui/icons-material";
 import { toast } from "react-toastify";
-import axios from "../../utils/axiosConfig";
 
 // Import tab components
 import BasicInfoTab from "./QuestionForm/BasicInfoTab";
@@ -11,7 +10,6 @@ import MCQOptionsTab from "./QuestionForm/MCQOptionsTab";
 import TestCasesTab from "./QuestionForm/TestCasesTab";
 import AdditionalDetailsTab from "./QuestionForm/AdditionalDetailsTab";
 import UploadJsonTab from "./QuestionForm/UploadJsonTab";
-import SearchTab from "./QuestionForm/SearchTab";
 import EditorialTab from "./tabs/EditorialTab";
 import TabPanel from "./QuestionForm/TabPanel";
 import BulkQuestionUpload from "./BulkQuestionUpload";
@@ -85,9 +83,6 @@ const QuestionForm = ({
   const [isUploadingTestCases, setIsUploadingTestCases] = useState(false);
 
   // Search states
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
 
   // Initialize form data when initialData changes
   useEffect(() => {
@@ -653,121 +648,6 @@ const QuestionForm = ({
     testCaseFileInputRef.current?.click();
   }, []);
 
-  // Search functionality
-  const handleSearchQuestions = useCallback(async () => {
-    if (!searchQuery.trim()) {
-      toast.error("Please enter a search term");
-      return;
-    }
-
-    setIsSearching(true);
-    setSearchResults([]);
-
-    try {
-      const response = await axios.get(
-        `/practice-arena/questions/search?q=${encodeURIComponent(searchQuery)}`
-      );
-      setSearchResults(response.data);
-
-      if (response.data.length === 0) {
-        toast.info("No questions found matching your search");
-      } else {
-        toast.success(
-          `Found ${response.data.length} questions matching your search`
-        );
-      }
-    } catch (error) {
-      console.error("Error searching for questions:", error);
-      toast.error("Search failed. Please try again.");
-    } finally {
-      setIsSearching(false);
-    }
-  }, [searchQuery]);
-
-  const handleLoadQuestion = useCallback(
-    async (question) => {
-      try {
-        // The search only returns summary data, so we need to fetch the full question
-        toast.info("Fetching full question data...");
-
-        const response = await axios.get(
-          `/practice-arena/questions/${question._id}`
-        );
-        const fullQuestion = response.data;
-
-        // Create a clean copy of the question WITHOUT database IDs
-        // This ensures each load creates a NEW independent question
-        const {
-          _id,
-          createdAt,
-          updatedAt,
-          createdBy,
-          questionBank,
-          maintag,
-          __v,
-          ...questionDataWithoutIds
-        } = fullQuestion;
-
-        // Build the loaded form data, ensuring we don't lose any fields
-        const loadedFormData = {
-          ...getDefaultFormData(moduleId),
-          title: questionDataWithoutIds.title || "",
-          description: questionDataWithoutIds.description || "",
-          type: questionDataWithoutIds.type || "programming",
-          difficultyLevel: questionDataWithoutIds.difficultyLevel || "medium",
-          marks: questionDataWithoutIds.marks
-            ? Number(questionDataWithoutIds.marks)
-            : 10,
-          module: moduleId,
-          // MCQ fields
-          options:
-            questionDataWithoutIds.options ||
-            getDefaultFormData(moduleId).options,
-          // Programming fields
-          languages:
-            questionDataWithoutIds.languages ||
-            getDefaultFormData(moduleId).languages,
-          defaultLanguage: questionDataWithoutIds.defaultLanguage || "java",
-          testCases: questionDataWithoutIds.testCases || [],
-          inputFormat: questionDataWithoutIds.inputFormat || "",
-          outputFormat: questionDataWithoutIds.outputFormat || "",
-          examples: questionDataWithoutIds.examples || [],
-          constraints: {
-            timeLimit: questionDataWithoutIds.constraints?.timeLimit
-              ? Number(questionDataWithoutIds.constraints.timeLimit)
-              : 1000,
-            memoryLimit: questionDataWithoutIds.constraints?.memoryLimit
-              ? Number(questionDataWithoutIds.constraints.memoryLimit)
-              : 256,
-          },
-          // Additional fields
-          hints: questionDataWithoutIds.hints || [],
-          tags: questionDataWithoutIds.tags || [],
-          companies: questionDataWithoutIds.companies || [],
-          editorial: questionDataWithoutIds.editorial || "",
-          encryptionSettings: questionDataWithoutIds.encryptionSettings || {
-            allowPlainTextPaste: false,
-          },
-          fillInTheBlank: questionDataWithoutIds.fillInTheBlank || false,
-        };
-
-        setFormData(loadedFormData);
-        setSearchResults([]);
-        setSearchQuery("");
-        toast.success(
-          `Question "${
-            questionDataWithoutIds.title
-          }" loaded successfully with all data (${
-            questionDataWithoutIds.testCases?.length || 0
-          } test cases). This will create a new independent question for this cohort.`
-        );
-      } catch (error) {
-        console.error("Error loading full question:", error);
-        toast.error("Failed to load full question data. Please try again.");
-      }
-    },
-    [moduleId]
-  );
 
   // Test case validation
   const validateAllTestCases = useCallback(async () => {
@@ -1014,12 +894,12 @@ const QuestionForm = ({
     }
   }, [formData]);
 
-  // Tabs after Search Questions, in this order: Import (new questions), Bulk Upload (new programming questions)
-  const searchTabIndex = formData.type === "programming" ? 6 : 5;
-  const importTabIndex = !isEdit && libraryImport ? searchTabIndex + 1 : -1;
+  // Tabs after Upload JSON, in this order: Import (new questions), Bulk Upload (new programming questions)
+  const afterUploadTabIndex = formData.type === "programming" ? 6 : 5;
+  const importTabIndex = !isEdit && libraryImport ? afterUploadTabIndex : -1;
   const bulkUploadTabIndex =
     formData.type === "programming" && !isEdit && onBulkUpload
-      ? searchTabIndex + (importTabIndex >= 0 ? 2 : 1)
+      ? afterUploadTabIndex + (importTabIndex >= 0 ? 1 : 0)
       : -1;
   const isBulkUploadActive = activeTab === bulkUploadTabIndex;
 
@@ -1065,7 +945,6 @@ const QuestionForm = ({
         <Tab label="Additional Details" />
         <Tab label="Editorial" />
         <Tab label="Upload JSON" />
-        <Tab label="Search Questions" />
         {importTabIndex >= 0 && <Tab label="Import" />}
         {formData.type === "programming" && !isEdit && onBulkUpload && (
           <Tab label="Bulk Upload" />
@@ -1182,19 +1061,6 @@ const QuestionForm = ({
         />
       </TabPanel>
 
-      <TabPanel
-        value={activeTab}
-        index={formData.type === "programming" ? 6 : 5}
-      >
-        <SearchTab
-          searchQuery={searchQuery}
-          searchResults={searchResults}
-          isSearching={isSearching}
-          onSetSearchQuery={setSearchQuery}
-          onSearchQuestions={handleSearchQuestions}
-          onLoadQuestion={handleLoadQuestion}
-        />
-      </TabPanel>
 
       {importTabIndex >= 0 && (
         <TabPanel value={activeTab} index={importTabIndex}>

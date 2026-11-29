@@ -17,6 +17,7 @@ export { default as BarChart } from './BarChart';
 export { default as MiniBars } from './MiniBars';
 export { default as Gauge } from './Gauge';
 export { default as Heatmap, HeatmapLegend } from './Heatmap';
+export { default as MonthCalendar } from './MonthCalendar';
 export { default as LineChart } from './LineChart';
 export { default as TrendChart } from './TrendChart';
 export { default as PieChart } from './PieChart';

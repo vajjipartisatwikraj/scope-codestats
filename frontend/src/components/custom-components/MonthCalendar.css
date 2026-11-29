@@ -1,0 +1,113 @@
+/*
+ * MonthCalendar
+ *
+ * A month as a table of 36px day cells. A marked day is a filled circle (the mark's colour, with the
+ * surface colour for its number) or a ring; today has an outline of its own, so a marked day that is
+ * also today shows both. Size and colours are --mcal-* variables whose defaults are design tokens
+ * (--mcal-cell is the size of a day, --mcal-font the type of a day and of the weekdays). See
+ * MonthCalendar.jsx for the props.
+ */
+.mcal {
+  --mcal-text: var(--ds-text);
+  --mcal-muted: var(--ds-muted);
+  --mcal-today: var(--ds-text);
+  --mcal-on-fill: var(--ds-surface);
+  display: block;
+  width: 100%;
+  color: var(--mcal-text);
+}
+.mcal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mcal__title {
+  margin: 0;
+  font: var(--mcal-title-font, var(--ds-type-label));
+  color: var(--mcal-text);
+}
+.mcal__nav {
+  display: flex;
+  gap: 4px;
+}
+.mcal__button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  background-color: transparent;
+  color: var(--mcal-muted);
+  cursor: pointer;
+  transition: background-color 150ms var(--ds-ease, ease), color 150ms var(--ds-ease, ease);
+}
+.mcal__button:hover:not(:disabled) {
+  background-color: var(--ds-raised);
+  color: var(--mcal-text);
+}
+.mcal__button:disabled {
+  color: var(--ds-subtle);
+  cursor: default;
+}
+.mcal__button:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+.mcal__grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.mcal__grid th {
+  padding: 4px 0;
+  font: var(--mcal-font, var(--ds-type-caption));
+  font-weight: 600;
+  color: var(--mcal-muted);
+  text-align: center;
+}
+.mcal__grid td {
+  padding: 2px 0;
+  text-align: center;
+}
+.mcal__day {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--mcal-cell, 32px);
+  height: var(--mcal-cell, 32px);
+  border-radius: var(--ds-radius-pill);
+  font: var(--mcal-font, var(--ds-type-body-sm));
+  font-variant-numeric: tabular-nums;
+  color: var(--mcal-text);
+}
+.mcal__day[data-mark='filled'] {
+  background-color: var(--mcal-mark, var(--ds-accent));
+  color: var(--mcal-on-fill);
+  font-weight: 700;
+}
+.mcal__day[data-mark='ring'] {
+  box-shadow: inset 0 0 0 2px var(--mcal-mark, var(--ds-accent));
+  font-weight: 600;
+}
+/* Today: an outline outside the day, so it still reads when the day is marked */
+.mcal__day[data-today='true'] {
+  font-weight: 700;
+  outline: 2px solid var(--mcal-today);
+  outline-offset: 2px;
+}
+.mcal__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcal__button {
+    transition: none;
+  }
+}

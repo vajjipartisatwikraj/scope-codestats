@@ -8,8 +8,6 @@ const { codeJudge } = require("../services/judges");
 const { toJudgeTestCases, limitsOf, toStudentResult } = require("../services/cohorts/questionExecution");
 const codeExecutionController = require("../controllers/codeExecutionController");
 const Question = require("../models/Question");
-const PAQuestion = require("../models/PAQuestion");
-const PATest = require("../models/PATest");
 const Module = require("../models/Module");
 const Cohort = require("../models/Cohort");
 const auth = require("../middleware/auth");
@@ -81,15 +79,8 @@ router.post(
       }
 
       // Fetch question from database
-      // Try both Question (cohorts) and PAQuestion (practice arena) models
-      let question = await Question.findById(questionId);
-      let isPracticeArena = false;
+      const question = await Question.findById(questionId);
 
-      if (!question) {
-        // Try PAQuestion model if Question not found
-        question = await PAQuestion.findById(questionId);
-        isPracticeArena = true;
-      }
 
       if (!question) {
         log.debug(`❌ Question not found with ID: ${questionId}`);
@@ -100,92 +91,68 @@ router.post(
       }
 
       // SECURITY: Verify user has access to this question
-      if (isPracticeArena) {
-        // For practice arena questions, verify user has an active test containing this question
-        const activeTest = await PATest.findOne({
-          user: req.user.id,
-          questions: questionId,
-          status: "started",
-        });
+      // For cohort questions, verify user has access to the cohort
+      // First, find the module containing this question
+      const module = await Module.findOne({ _id: question.module });
 
-        if (!activeTest) {
+      if (!module) {
+        log.debug(
+          `🚫 SECURITY: Module not found for question ${questionId}`
+        );
+        return res.status(404).json({
+          success: false,
+          error: "Module not found for this question",
+        });
+      }
+
+      // ✅ CASCADE FIX: Find ANY cohort that contains this module (handles deleted original cohorts)
+      // Instead of using module.cohort (which may point to deleted cohort),
+      // find all cohorts containing this module
+      // Admins and teachers can run a question of a draft or inactive cohort too, so staff can
+      // try a question before the cohort is published.
+      const isAdmin =
+        req.user.userType === "admin" || req.user.userType === "teacher";
+
+      const cohortsWithModule = await Cohort.find({
+        modules: module._id,
+        ...(isAdmin ? {} : { isActive: true, isDraft: false }),
+      });
+
+      if (!cohortsWithModule || cohortsWithModule.length === 0) {
+        log.debug(
+          `🚫 SECURITY: No active cohorts found containing module ${module._id}`
+        );
+        return res.status(404).json({
+          success: false,
+          error: "No active cohort found for this question",
+        });
+      }
+
+      // Check if user is admin/teacher or enrolled in ANY of these cohorts
+      if (!isAdmin) {
+        // Find a cohort where user is eligible
+        const userCohort = cohortsWithModule.find((cohort) =>
+          cohort.isOpenTo(req.user.id)
+        );
+
+        if (!userCohort) {
           log.debug(
-            `🚫 SECURITY: User ${req.user.id} attempted to access PA question ${questionId} without active test`
+            `🚫 SECURITY: User ${req.user.id} attempted to access question ${questionId} without enrollment in any cohort containing this module`
           );
           return res.status(403).json({
             success: false,
             error:
-              "Access denied. You must have an active practice test containing this question.",
+              "Access denied. You must be enrolled in a cohort containing this question.",
           });
         }
 
         log.debug(
-          `✅ SECURITY: User ${req.user.id} has active test ${activeTest._id} containing question ${questionId}`
+          `✅ SECURITY: User ${req.user.id} has access to question ${questionId} via cohort ${userCohort._id} (${userCohort.title})`
         );
       } else {
-        // For cohort questions, verify user has access to the cohort
-        // First, find the module containing this question
-        const module = await Module.findOne({ _id: question.module });
-
-        if (!module) {
-          log.debug(
-            `🚫 SECURITY: Module not found for question ${questionId}`
-          );
-          return res.status(404).json({
-            success: false,
-            error: "Module not found for this question",
-          });
-        }
-
-        // ✅ CASCADE FIX: Find ANY cohort that contains this module (handles deleted original cohorts)
-        // Instead of using module.cohort (which may point to deleted cohort),
-        // find all cohorts containing this module
-        // Admins and teachers can run a question of a draft or inactive cohort too, so staff can
-        // try a question before the cohort is published.
-        const isAdmin =
-          req.user.userType === "admin" || req.user.userType === "teacher";
-
-        const cohortsWithModule = await Cohort.find({
-          modules: module._id,
-          ...(isAdmin ? {} : { isActive: true, isDraft: false }),
-        });
-
-        if (!cohortsWithModule || cohortsWithModule.length === 0) {
-          log.debug(
-            `🚫 SECURITY: No active cohorts found containing module ${module._id}`
-          );
-          return res.status(404).json({
-            success: false,
-            error: "No active cohort found for this question",
-          });
-        }
-
-        // Check if user is admin/teacher or enrolled in ANY of these cohorts
-        if (!isAdmin) {
-          // Find a cohort where user is eligible
-          const userCohort = cohortsWithModule.find((cohort) =>
-            cohort.isOpenTo(req.user.id)
-          );
-
-          if (!userCohort) {
-            log.debug(
-              `🚫 SECURITY: User ${req.user.id} attempted to access question ${questionId} without enrollment in any cohort containing this module`
-            );
-            return res.status(403).json({
-              success: false,
-              error:
-                "Access denied. You must be enrolled in a cohort containing this question.",
-            });
-          }
-
-          log.debug(
-            `✅ SECURITY: User ${req.user.id} has access to question ${questionId} via cohort ${userCohort._id} (${userCohort.title})`
-          );
-        } else {
-          log.debug(
-            `✅ SECURITY: Admin/Teacher ${req.user.id} has access to question ${questionId}`
-          );
-        }
+        log.debug(
+          `✅ SECURITY: Admin/Teacher ${req.user.id} has access to question ${questionId}`
+        );
       }
 
       log.debug(

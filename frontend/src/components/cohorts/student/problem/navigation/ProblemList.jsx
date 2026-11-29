@@ -22,8 +22,9 @@ const DIFFICULTIES = {
  *   open, onClose   whether it is shown, and how to close it
  *   nav             the result of useProblemNavigation
  *   currentId       the open question's id
+ *   unit            where the problems are, after the count: 'in this module'
  */
-export default function ProblemList({ open, onClose, nav, currentId }) {
+export default function ProblemList({ open, onClose, nav, currentId, unit = 'in this module' }) {
   const rootRef = useRef(null);
   const closeRef = useRef(null);
   useDismiss(rootRef, open, onClose);
@@ -43,7 +44,7 @@ export default function ProblemList({ open, onClose, nav, currentId }) {
       <header className="ps-list__head">
         <div>
           <h2 className="ps-list__title">Problem list</h2>
-          <p className="ps-list__count">{pluralize(nav.questions.length, 'problem')} in this module</p>
+          <p className="ps-list__count">{pluralize(nav.questions.length, 'problem')} {unit}</p>
         </div>
         {/* Daylight palette: a white button with a dark icon on the blue, in both themes */}
         <span data-theme="daylight">
@@ -55,7 +56,7 @@ export default function ProblemList({ open, onClose, nav, currentId }) {
 
       <div className="ps-list__body">
         {nav.questions.length === 0 ? (
-          <p className="ps-list__empty" role="status">{nav.loading ? 'Loading the problems' : 'This module has no questions.'}</p>
+          <p className="ps-list__empty" role="status">{nav.loading ? 'Loading the problems' : 'There are no problems to show.'}</p>
         ) : (
           <ol className="ps-list__items">
             {nav.questions.map((question, index) => {

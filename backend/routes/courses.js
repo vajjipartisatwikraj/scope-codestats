@@ -3,7 +3,7 @@
  *
  * This file only wires URLs to controllers/courseController and applies
  * authentication. (Admin course management is in routes/adminCatalog.js. Code
- * execution is in routes/compiler.js, routes/cohorts/ and routes/practiceArena.js.)
+ * execution is in routes/compiler.js and routes/cohorts/.)
  *
  * Order matters: "/saved" comes before "/:id", which matches any single segment.
  */
