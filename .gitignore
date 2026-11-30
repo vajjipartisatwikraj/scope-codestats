@@ -7,7 +7,7 @@ node_modules/
 .history/
 history/
 testing/
-SQLJudge/
+sql-executor/
 SpeechJudge/
 AI-InterviewJudge/
 .kiro/

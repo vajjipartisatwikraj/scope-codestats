@@ -7,10 +7,10 @@ const sqlQuestionService = require("../../services/sqlQuestionService");
 const { sqlJudge } = require("../../services/judges");
 const log = require("../../utils/logger").scope("COHORT-SQL");
 
-// SQL QUESTIONS (external SQLJudge execution engine)
+// SQL QUESTIONS (the SQL judge: services/sqlJudge/)
 /**
  * SQL questions differ from programming questions in one important way: their
- * testcases (seed data and expected rows) live in the SQLJudge private S3
+ * testcases (seed data and expected rows) live in the SQL judge's private S3
  * bucket, not in MongoDB. We store the engine identifiers, the S3 object keys
  * and the display-safe assets, and every execution is proxied through these
  * routes so cohort authorisation is always applied first.

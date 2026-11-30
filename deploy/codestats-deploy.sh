@@ -6,7 +6,8 @@
 #   OS updates, base packages, Node.js, MongoDB (+ users + auth), Redis,
 #   clone the repository, backend .env, backend dependencies and a database
 #   connection test, frontend .env and build, Nginx, HTTPS (Certbot),
-#   PM2, a nightly database backup and a final health report.
+#   PM2, a nightly database backup, the first admin (added to the access list) and a final
+#   health report.
 #
 # HOW TO RUN (as the "ubuntu" user, not root):
 #   scp -i your-key.pem deploy/codestats-deploy.sh ubuntu@<SERVER_IP>:~/
@@ -32,7 +33,7 @@
 #   --yes, -y       do not ask for confirmation
 # COMMANDS
 #   status                       run only the final health report
-#   create-admin EMAIL [NAME]    create or promote the first admin account
+#   create-admin EMAIL [NAME]    make an account an admin (and put it on the access list)
 #   help                         show this text
 # =============================================================================
 
@@ -59,6 +60,10 @@ BRAND_INSTITUTION_NAME="${BRAND_INSTITUTION_NAME:-MLRIT}"
 # Who can sign in (see DEPLOYEMENT.md, section 18): "domain" or "allowlist"
 LOGIN_MODE="${LOGIN_MODE:-domain}"
 ALLOWED_EMAIL_DOMAINS="${ALLOWED_EMAIL_DOMAINS:-mlrit.ac.in,mlrinstitutions.ac.in}"
+# The first administrator: this address is made an admin and put on the access list while the script runs
+# (it still signs in with Google like everyone else). Set ADMIN_EMAIL= (empty) to skip this.
+ADMIN_EMAIL="${ADMIN_EMAIL-scopeclub@mlrinstitutions.ac.in}"
+ADMIN_NAME="${ADMIN_NAME:-Scope Club}"
 
 # Let's Encrypt sends expiry warnings here. Leave empty to register without an email.
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
@@ -68,8 +73,8 @@ CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
 JUDGE0_HOST="${JUDGE0_HOST:-}"
 JUDGE0_AUTH_HEADER="${JUDGE0_AUTH_HEADER:-}"
 JUDGE0_AUTH_TOKEN="${JUDGE0_AUTH_TOKEN:-}"
-SQLJUDGE_BASE_URL="${SQLJUDGE_BASE_URL:-}"
-SQLJUDGE_ADMIN_TOKEN="${SQLJUDGE_ADMIN_TOKEN:-}"
+SQL_EXECUTOR_FUNCTION="${SQL_EXECUTOR_FUNCTION:-}"
+SQL_EXECUTOR_REGION="${SQL_EXECUTOR_REGION:-}"
 SPEECHJUDGE_BASE_URL="${SPEECHJUDGE_BASE_URL:-}"
 SPEECHJUDGE_API_KEY="${SPEECHJUDGE_API_KEY:-}"
 GITHUB_ACCESS_TOKEN="${GITHUB_ACCESS_TOKEN:-}"
@@ -237,6 +242,7 @@ ask_secret() {
 
 collect_settings() {
   [[ $LOGIN_MODE == domain || $LOGIN_MODE == allowlist ]] || die "LOGIN_MODE must be domain or allowlist (got \"$LOGIN_MODE\")."
+  [[ -z $ADMIN_EMAIL || $ADMIN_EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "ADMIN_EMAIL \"$ADMIN_EMAIL\" is not a valid email address."
   [[ $DOMAIN =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || die "DOMAIN \"$DOMAIN\" does not look like a domain name."
 
   load_state
@@ -601,8 +607,8 @@ write_backend_env() {
     env_optional JUDGE0_AUTH_TOKEN "$JUDGE0_AUTH_TOKEN"
     echo
     echo "# SQL judge and speech judge"
-    env_optional SQLJUDGE_BASE_URL "$SQLJUDGE_BASE_URL"
-    env_optional SQLJUDGE_ADMIN_TOKEN "$SQLJUDGE_ADMIN_TOKEN"
+    env_optional SQL_EXECUTOR_FUNCTION "$SQL_EXECUTOR_FUNCTION"
+    env_optional SQL_EXECUTOR_REGION "$SQL_EXECUTOR_REGION"
     env_optional SPEECHJUDGE_BASE_URL "$SPEECHJUDGE_BASE_URL"
     env_optional SPEECHJUDGE_API_KEY "$SPEECHJUDGE_API_KEY"
     echo
@@ -644,7 +650,7 @@ step_backend_env() {
   write_backend_env "$file"
   say "Wrote $file (permissions 600)"
   local empty=""
-  for k in JUDGE0_HOST SQLJUDGE_BASE_URL SPEECHJUDGE_BASE_URL GITHUB_ACCESS_TOKEN MAIL_USER; do
+  for k in JUDGE0_HOST SQL_EXECUTOR_FUNCTION SPEECHJUDGE_BASE_URL GITHUB_ACCESS_TOKEN MAIL_USER; do
     [[ -n ${!k} ]] || empty+="$k "
   done
   [[ -z $empty ]] || warn "Not set yet (those features stay off until you add them to $file): $empty"
@@ -887,6 +893,11 @@ step_backup() {
 }
 
 # 17 ------------------------------------------------------------------------
+step_admin() {
+  [[ -n $ADMIN_EMAIL ]] || skip_step "ADMIN_EMAIL is empty, so no first admin is added (create-admin does it later)."
+  seed_admin "$ADMIN_EMAIL" "$ADMIN_NAME" | emit
+}
+# 18 ------------------------------------------------------------------------
 REPORT_FAILURES=0
 check() { # label, command...
   local label=$1
@@ -970,6 +981,7 @@ STEPS=(
   "Add HTTPS with Certbot|step_https"
   "Install PM2 and start the backend|step_pm2"
   "Set up the nightly database backup|step_backup"
+  "Add the first admin to the access list|step_admin"
   "Verify the deployment|step_verify"
 )
 TOTAL=${#STEPS[@]}
@@ -1046,8 +1058,8 @@ print_next_steps() {
        Authorized redirect URIs:       https://${DOMAIN}/api/auth/google/callback
      Google Auth Platform -> Audience: use "External" and publish it if people outside the
      college organisation will sign in.
-  3. Create the first admin, then sign in with Google at https://${DOMAIN}/login :
-       ./$(basename "$0") create-admin you@example.com "Your Name"
+  3. Sign in with Google at https://${DOMAIN}/login as ${ADMIN_EMAIL:-an admin}${ADMIN_EMAIL:+ (the first admin, already on the access list)}.
+     More admins:  ./$(basename "$0") create-admin someone@example.com "Their Name"
   4. Optional features (code runs, SQL and speech tests, GitHub stats, contact form): add the
      missing values to ${PROJECT_DIR}/backend/.env, then:  pm2 restart ${PM2_NAME}
   5. Automatic deploys from GitHub: add these repository secrets (Settings -> Secrets and variables -> Actions):
@@ -1065,16 +1077,11 @@ EOF
 # =============================================================================
 # create-admin
 # =============================================================================
-create_admin() {
+# Makes the address an admin (creating the account when there is none) and puts it on the access list, so
+# it can sign in whatever LOGIN_MODE is. Safe to run again. Needs DB_PASSWORD and a running MongoDB.
+seed_admin() {
   local email=${1:-} name=${2:-}
-  [[ -n $email ]] || die "Usage: $0 create-admin EMAIL [NAME]"
-  [[ $email =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "\"$email\" is not a valid email address."
-  local given=${DB_PASSWORD:-}
-  load_state
-  [[ -z $given ]] || DB_PASSWORD=$given
-  [[ -n ${DB_PASSWORD:-} ]] || ask_secret DB_PASSWORD "Password of the MongoDB user ${MONGO_APP_USER}"
-  has_cmd mongosh || die "mongosh is not installed. Run the deployment first."
-
+  has_cmd mongosh || fail "mongosh is not installed yet. Run the MongoDB steps first."
   ADMIN_EMAIL=$email ADMIN_NAME=${name:-${email%%@*}} msh \
     --username "$MONGO_APP_USER" --password "$DB_PASSWORD" --authenticationDatabase "$MONGO_DB" "$MONGO_DB" --eval '
       const email = process.env.ADMIN_EMAIL.trim().toLowerCase();
@@ -1095,9 +1102,25 @@ create_admin() {
         });
         print("Admin account created for " + email + ".");
       }
+      // The access list only knows "student" and "teacher"; the admin role comes from the account above
+      const listed = db.allowedemails.updateOne(
+        { email },
+        { $setOnInsert: { email, role: "student", note: "First admin", addedBy: null, source: "manual", createdAt: now, __v: 0 }, $set: { updatedAt: now } },
+        { upsert: true }
+      );
+      print(listed.upsertedCount ? email + " was added to the access list." : email + " is already on the access list.");
       print("Sign in with Google using exactly this address; the account is linked on first sign-in.");'
 }
-
+create_admin() {
+  local email=${1:-} name=${2:-}
+  [[ -n $email ]] || die "Usage: $0 create-admin EMAIL [NAME]"
+  [[ $email =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "\"$email\" is not a valid email address."
+  local given=${DB_PASSWORD:-}
+  load_state
+  [[ -z $given ]] || DB_PASSWORD=$given
+  [[ -n ${DB_PASSWORD:-} ]] || ask_secret DB_PASSWORD "Password of the MongoDB user ${MONGO_APP_USER}"
+  seed_admin "$email" "$name"
+}
 # =============================================================================
 # main
 # =============================================================================

@@ -3,17 +3,18 @@
  *
  * Responsibilities
  *   - validate the admin-supplied SQL question payload before anything runs
- *   - drive the three authoring actions against SQLJudge:
+ *   - drive the three authoring actions through the SQL judge (services/sqlJudge/):
  *       generateOutputs  -> execute the solution, return generated expected rows
  *       validateTestcases-> re-execute and diff against the supplied expected rows
- *       publish          -> write the question to S3 (engine regenerates expected)
- *   - translate a SQLJudge verdict into our Submission shape and score
+ *       publish          -> write the question to S3 (expected rows are regenerated from the solution)
+ *   - translate a SQL judge verdict into our Submission shape and score
  *
- * Testcase data lives in SQLJudge's private S3 bucket, never in MongoDB. Only
+ * Testcase data lives in the SQL judge's private S3 folder, never in MongoDB. Only
  * identifiers, object keys and display-safe assets are stored locally.
  */
 
 const { sqlJudge } = require("./judges");
+const { privateBase: judgePrivateBase, publicBase: judgePublicBase } = require("./sqlJudge/questionStore");
 
 const MAX_TESTCASES = 50;
 const MAX_SQL_LENGTH = 200000;
@@ -25,7 +26,7 @@ const DIFFICULTY_TO_JUDGE = { easy: "EASY", medium: "MEDIUM", hard: "HARD" };
 const DEFAULT_BOILERPLATE_SQL = "-- Write your query below.\nSELECT\n";
 
 /**
- * Partial credit is deliberately off by default: SQLJudge stops at the first
+ * Partial credit is deliberately off by default: the judge stops at the first
  * failing testcase, so `passed` is "how far it got", not "how much is right".
  * Awarding a fraction of it would reward ordering luck rather than correctness.
  */
@@ -195,7 +196,7 @@ function parseSqlQuestionPayload(body) {
 /**
  * Authoring action 1 — Generate Outputs.
  *
- * Runs the reference solution against every seed in a real container and returns
+ * Runs the reference solution against every seed in a real MySQL and returns
  * the generated expected output per testcase. Nothing is written to S3.
  */
 async function generateOutputs(input) {
@@ -317,7 +318,7 @@ async function validateTestcases(input) {
 /**
  * Authoring action 3 — Publish.
  *
- * Writes the question to the S3 bucket through the engine. The engine
+ * Writes the question to the S3 bucket. The judge
  * regenerates expected output from the solution, so what is graded against can
  * never drift from what was authored.
  */
@@ -327,7 +328,7 @@ async function publishToJudge(input) {
     version: input.judgeVersion,
     title: input.title,
     slug: input.slug,
-    // The engine stores its own copy of the prompt; ours stays the rich HTML.
+    // The judge stores its own plain-text copy of the prompt; ours stays the rich HTML.
     description: stripHtml(input.description),
     difficulty: DIFFICULTY_TO_JUDGE[input.difficultyLevel],
     score: input.marks,
@@ -361,8 +362,8 @@ function stripHtml(html) {
  * programming-question field set so lists, filters and exports behave the same.
  */
 function buildQuestionDocument(input, published, { moduleId, createdBy, expectedColumns }) {
-  const privateBase = `private/questions/${input.judgeQuestionId}/v${input.judgeVersion}`;
-  const publicBase = `public/questions/${input.judgeQuestionId}/v${input.judgeVersion}`;
+  const privateBase = judgePrivateBase(input.judgeQuestionId, input.judgeVersion);
+  const publicBase = judgePublicBase(input.judgeQuestionId, input.judgeVersion);
 
   return {
     title: input.title,
@@ -408,7 +409,7 @@ function buildQuestionDocument(input, published, { moduleId, createdBy, expected
   };
 }
 
-/** Maps a SQLJudge verdict onto our Submission status enum. */
+/** Maps a SQL judge verdict onto our Submission status enum. */
 function mapJudgeStatus(judgeStatus, isCorrect) {
   switch (judgeStatus) {
     case "PASSED":
@@ -427,10 +428,10 @@ function mapJudgeStatus(judgeStatus, isCorrect) {
 }
 
 /**
- * Turns a SQLJudge submit verdict into the values stored on a Submission.
+ * Turns a SQL judge submit verdict into the values stored on a Submission.
  *
- * The engine reports `passed` and `total` but never a score, so scoring is
- * decided here. Correct means the engine returned PASSED with every testcase
+ * The judge reports `passed` and `total` but never a score, so scoring is
+ * decided here. Correct means the judge returned PASSED with every testcase
  * passing; anything else scores zero unless partial scoring is enabled.
  */
 function gradeSubmitVerdict(verdict, question) {

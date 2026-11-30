@@ -1,5 +1,5 @@
 /**
- * SQL questions routes. SQL questions: authoring them against the SQLJudge engine, and solving them.
+ * SQL questions routes. SQL questions: authoring them with the SQL judge, and solving them.
  *
  * Mounted under /api/cohorts by routes/cohorts/index.js. This file only wires URLs to
  * controllers/cohorts/sqlQuestionController and applies login and admin checks.
@@ -25,7 +25,7 @@ router.post(
   [auth, adminAuth],
   sqlQuestionController.validateTestcases,
 );
-// Publish the question to SQLJudge, then save it in the module
+// Publish the question to S3, then save it in the module
 router.post(
   "/:cohortId/modules/:moduleId/sql-questions",
   [auth, adminAuth],

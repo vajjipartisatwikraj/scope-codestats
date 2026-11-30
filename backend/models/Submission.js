@@ -74,7 +74,7 @@ const submissionSchema = new mongoose.Schema({
   },
 
   /**
-   * SQL-specific result, recorded from the SQLJudge verdict.
+   * SQL-specific result, recorded from the SQL judge verdict.
    *
    * On SUBMIT the engine deliberately returns an aggregate only (status, passed,
    * total) so hidden testcase data cannot leak, which is why there are no

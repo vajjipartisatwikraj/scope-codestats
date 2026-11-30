@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Button, EmptyState, PillTabs, Skeleton } from '../../../ui';
+import { Button, Dialog, EmptyState, PillTabs, Skeleton } from '../../../ui';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { useTheme } from '../../../../contexts/ThemeContext';
 import useAutoHideScrollbars from '../../../../hooks/useAutoHideScrollbars';
@@ -260,6 +260,18 @@ export default function ProblemWorkspace({ source }) {
         {body}
       </div>
       <ProblemList open={listOpen} onClose={() => setListOpen(false)} nav={nav} currentId={questionId} unit={source.listLabel} />
+      <Dialog
+        open={Boolean(runner.limitNotice)}
+        onClose={runner.dismissLimitNotice}
+        title="Daily limit reached"
+        description={runner.limitNotice}
+        size="sm"
+        actions={
+          <Button variant="primary" onClick={runner.dismissLimitNotice}>
+            Got it
+          </Button>
+        }
+      />
     </div>
   );
 }

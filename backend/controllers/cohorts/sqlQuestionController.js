@@ -1,7 +1,7 @@
 /**
  * SQL questions controller.
  *
- * SQL questions: authoring them against the SQLJudge engine, and solving them.
+ * SQL questions: authoring them with the SQL judge, and solving them.
  *
  * Wired to URLs in routes/cohorts/sqlQuestion.routes.js, which also applies the login and
  * admin checks.
@@ -331,11 +331,14 @@ const runSqlQuery = async (req, res) => {
     }
 
     const meta = question.sqlMeta || {};
-    const verdict = await sqlJudge.run({
-      questionId: meta.judgeQuestionId,
-      version: meta.judgeVersion || 1,
-      sql,
-    });
+    // Counted against the user's daily limits (services/sqlJudge/usageLimits.js)
+    const verdict = await sqlJudge.withUsage({ userId: req.user.id, questionId, kind: "run" }, () =>
+      sqlJudge.run({
+        questionId: meta.judgeQuestionId,
+        version: meta.judgeVersion || 1,
+        sql,
+      })
+    );
 
     res.json({
       mode: "RUN",

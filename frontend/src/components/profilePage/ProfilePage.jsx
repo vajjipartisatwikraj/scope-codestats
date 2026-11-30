@@ -44,7 +44,7 @@ function useDocumentTitle(title) {
  * of the app and their public profile show.
  *
  * It has two faces:
- *   - A student who has not finished setting up gets the SetupWizard: four short steps, two required.
+ *   - A student who has not finished setting up gets the SetupWizard: four short steps, only the first required.
  *     This is where PrivateRoute sends them (/profile?setup=true).
  *   - Everyone else gets ProfileManage: the person and their completion at the top, the next steps,
  *     and every part of the profile as a card with its own editor.

@@ -278,9 +278,9 @@ JUDGE0_HOST=<url>
 JUDGE0_AUTH_HEADER=<header name>
 JUDGE0_AUTH_TOKEN=<token>
 
-# SQL judge and speech judge (separate services)
-SQLJUDGE_BASE_URL=<url>
-SQLJUDGE_ADMIN_TOKEN=<token>
+# SQL judge (an AWS Lambda function, see sql-executor/README.md) and speech judge (a separate service)
+SQL_EXECUTOR_FUNCTION=<function name or ARN>
+SQL_EXECUTOR_REGION=<its region, default the bucket's>
 SPEECHJUDGE_BASE_URL=<url>
 SPEECHJUDGE_API_KEY=<key>
 
@@ -313,7 +313,7 @@ chmod 600 .env
 | `API_BASE_URL` | The Google sign-in callback (`API_BASE_URL/auth/google/callback`) | Google sign-in fails. |
 | `LOGIN_MODE`, `ALLOWED_EMAIL_DOMAINS` | Who can sign in | Defaults to `domain` with the MLRIT domains. A typo in `LOGIN_MODE` stops the backend at start-up. |
 | `JUDGE0_*` | Running and judging code | Running code reports that the engine is not configured. |
-| `SQLJUDGE_*` | SQL questions | SQL questions cannot be graded. |
+| `SQL_EXECUTOR_*` | SQL questions (the Lambda function that runs the SQL; questions are kept in the bank library bucket) | SQL questions cannot be run or published. |
 | `SPEECHJUDGE_*` | Communication tests | Communication tests cannot be scored. |
 | `GITHUB_ACCESS_TOKEN` | Fetching GitHub profile data | GitHub stats are rate-limited or fail. |
 | `MAIL_*` | The contact form | Contact messages are not delivered. |
@@ -330,7 +330,8 @@ These have sensible defaults. Add them only when you need to change one:
 | `LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug`. |
 | `LOG_FORMAT` | `pretty` | `json` for log shippers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | generated into `backend/config/vapid-keys.json` | Push notification keys. To keep existing subscribers, copy the keys from your current server instead of generating new ones. |
-| `SQLJUDGE_GRADE_TIMEOUT_MS`, `SQLJUDGE_READ_TIMEOUT_MS`, `SPEECHJUDGE_SUBMIT_TIMEOUT_MS`, `SPEECHJUDGE_READ_TIMEOUT_MS` | `240000`, `30000`, `120000`, `20000` | How long to wait for the judge services. |
+| `SQL_JUDGE_TIMEOUT_MS`, `SPEECHJUDGE_SUBMIT_TIMEOUT_MS`, `SPEECHJUDGE_READ_TIMEOUT_MS` | `90000`, `120000`, `20000` | How long to wait for the judge services. |
+| `SQL_DAILY_RUN_LIMIT`, `SQL_DAILY_SUBMIT_LIMIT`, `SQL_QUESTION_RUN_LIMIT`, `SQL_GLOBAL_DAILY_LIMIT` | `70`, `30`, `30`, `50000` | Daily limits on SQL Runs and Submits (per user, per user and question, and for everyone) that keep the Lambda cost under control. They reset at midnight IST. Each has a ceiling (`1000`, `500`, `500`, `1000000`) that a larger value is lowered to. |
 | `BANK_LIBRARY_S3_BUCKET`, `BANK_LIBRARY_S3_REGION` | empty (library off), `ap-south-1` | The S3 bucket that holds the bank library (banks of questions) and its region. Leave the bucket empty to switch the library off. The server needs `s3:ListBucket` on the bucket and `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on its objects. |
 | `BANK_LIBRARY_S3_ACCESS_KEY_ID`, `BANK_LIBRARY_S3_SECRET_ACCESS_KEY` | empty | Only for a computer that is not on AWS. On EC2, leave both empty and attach an IAM role to the instance. |
 | `BANK_LIBRARY_S3_PREFIX` | empty | A folder inside the bucket, for example `prod/`, when the bucket is shared. |
@@ -662,6 +663,8 @@ sudo systemctl reload nginx
 
 ## 17. Create the first admin
 
+`deploy/codestats-deploy.sh` does this for you: its step *Add the first admin to the access list* makes `ADMIN_EMAIL` (default `scopeclub@mlrinstitutions.ac.in`, name `ADMIN_NAME`) an admin and puts it on the access list. Set `ADMIN_EMAIL=` (empty) to skip it, or run `./codestats-deploy.sh create-admin EMAIL "Name"` later for more admins. The steps below are the manual way.
+
 Admin rights are not given by signing in. After the site loads, sign in once with Google (with `LOGIN_MODE=domain` this needs an address on `ALLOWED_EMAIL_DOMAINS`, such as a college address), then promote that account on the server:
 
 ```bash
@@ -799,7 +802,7 @@ mongorestore --config=/home/ubuntu/.mongodump.conf --gzip \
 | Login says the email is not on the access list | `LOGIN_MODE=allowlist` and the address is not listed. Add it on the Access control list page. |
 | Notifications and live timers never connect | The `/socket.io/` block is missing from Nginx (section 15). |
 | Recording upload fails with 413 | `client_max_body_size` is missing or too small in Nginx. |
-| Code or SQL runs end in 504 | `proxy_read_timeout` is too low, or the judge service is unreachable. Check `JUDGE0_*` / `SQLJUDGE_*`. |
+| Code or SQL runs end in 504 | `proxy_read_timeout` is too low, or the judge service is unreachable. Check `JUDGE0_*` / `SQL_EXECUTOR_*`. |
 | The site calls the wrong API or `localhost` | `VITE_API_URL` was missing when the frontend was built. Fix `FRONTEND_ENV` and redeploy. |
 | Blank page or 404 after refreshing a page | The `try_files ... /index.html` line is missing from the `/` location. |
 | Changes made on the server disappear | You edited a tracked file. The deploy resets them. Make the change in the repository, or use an environment variable. |

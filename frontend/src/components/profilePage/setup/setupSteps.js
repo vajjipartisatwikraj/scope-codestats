@@ -20,8 +20,8 @@ import {
 } from '../profileModel';
 
 /**
- * The first-time setup, as four steps. Only the first two are required: they are what the leaderboard
- * and the score need. The last two are optional and say so, so nobody feels stuck.
+ * The first-time setup, as four steps. Only the first is required: it is what the leaderboard needs.
+ * The other three are optional and say so, so nobody feels stuck.
  *
  * Each step has
  *   key, label      the pill in the stepper
@@ -44,9 +44,9 @@ export const SETUP_STEPS = [
     key: 'platforms',
     label: 'Coding platforms',
     title: 'Link your coding platforms',
-    why: 'Your score and rank come from the platforms you practise on. Add all five so your total is complete. We only read public stats.',
-    required: true,
-    validate: (draft) => validatePlatforms(draft, { requireAll: true }),
+    why: 'Optional. Your score and rank come from the platforms you link, so add the ones you practise on, or skip it and come back later. We only read public stats.',
+    required: false,
+    validate: validatePlatforms,
     payload: platformsPayload,
   },
   {

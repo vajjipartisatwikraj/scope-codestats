@@ -40,6 +40,10 @@ class TtlCache {
     }
   }
 
+  /** Forgets one key, so the next get loads it again. */
+  delete(key) {
+    this.entries.delete(key);
+  }
   /** Drops expired entries, then the oldest ones above the cap. */
   trim() {
     if (this.entries.size <= this.maxEntries) return;

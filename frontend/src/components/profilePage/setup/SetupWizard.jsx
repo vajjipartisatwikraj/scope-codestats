@@ -18,8 +18,8 @@ import SetupProgress from './SetupProgress';
 import { SETUP_STEPS, draftAsProfile, setupDraft, setupFinalPayload } from './setupSteps';
 
 /**
- * The first-time setup: four short steps instead of one long form. The first two are required (what
- * the leaderboard and the score need); the other two are optional and say so. Each step is saved when
+ * The first-time setup: four short steps instead of one long form. The first is required (what
+ * the leaderboard needs); the other three are optional and say so. Each step is saved when
  * the student moves on, so closing the tab loses nothing, and the last one finishes the setup and goes
  * to the dashboard.
  *
@@ -93,7 +93,7 @@ export default function SetupWizard({ data }) {
   const renderStep = () => {
     const props = { draft, set, errors };
     if (step.key === 'basics') return <BasicsForm {...props} rollEditable email={profile.email} />;
-    if (step.key === 'platforms') return <PlatformsForm {...props} required />;
+    if (step.key === 'platforms') return <PlatformsForm {...props} />;
     if (step.key === 'skills')
       return (
         <div className="pf-stack">
@@ -113,7 +113,7 @@ export default function SetupWizard({ data }) {
     <div className="pf-setup">
       <header className="pf-setup__header">
         <h1 className="pf-setup__title">Set up your profile</h1>
-        <p className="pf-setup__lead">Four short steps. The first two are required, the rest are up to you, and you can change everything later.</p>
+        <p className="pf-setup__lead">Four short steps. Only the first is required, the rest are up to you, and you can change everything later.</p>
       </header>
 
       <Stepper steps={SETUP_STEPS.map(({ key, label }) => ({ key, label }))} current={step.key} completed={done} onStepClick={(key) => go(SETUP_STEPS.findIndex((entry) => entry.key === key))} label="Setup progress" />

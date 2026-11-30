@@ -10,9 +10,9 @@ import { PLATFORMS, usernameFrom } from '../profileModel';
  *   set, errors   from SectionEditor (or the setup)
  *   saved         the usernames already linked, { leetcode: 'name' }: a platform in it can be unlinked
  *   onUnlink(platform)   asks to unlink (the screen confirms); leave out where unlinking makes no sense
- *   required      every platform must have a username (the first-time setup)
+ * Every platform is optional: a blank username is simply not linked.
  */
-export default function PlatformsForm({ draft, set, errors, saved = {}, onUnlink, required = false }) {
+export default function PlatformsForm({ draft, set, errors, saved = {}, onUnlink }) {
   return (
     <div className="pf-platforms-form">
       <Notice tone="info">
@@ -31,7 +31,6 @@ export default function PlatformsForm({ draft, set, errors, saved = {}, onUnlink
                     {platform.name}
                   </span>
                 }
-                required={required}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}

@@ -298,7 +298,7 @@ const submitAnswer = async (req, res) => {
     } else if (submissionType === "sql") {
       // ─────────────────────────────────────────────────────────────────
       // AUTHORITATIVE SQL GRADING (SECURITY-CRITICAL)
-      // The verdict comes from the SQLJudge engine, which runs every
+      // The verdict comes from the SQL judge, which runs every
       // testcase (visible + hidden) against its own S3-stored expected
       // output. Client-reported correctness and score are ignored.
       //
@@ -321,11 +321,14 @@ const submitAnswer = async (req, res) => {
 
       let verdict;
       try {
-        verdict = await sqlJudge.submit({
-          questionId: question.sqlMeta.judgeQuestionId,
-          version: question.sqlMeta.judgeVersion || 1,
-          sql: code,
-        });
+        // Counted against the user's daily limits (services/sqlJudge/usageLimits.js)
+        verdict = await sqlJudge.withUsage({ userId, questionId, kind: "submit" }, () =>
+          sqlJudge.submit({
+            questionId: question.sqlMeta.judgeQuestionId,
+            version: question.sqlMeta.judgeVersion || 1,
+            sql: code,
+          })
+        );
       } catch (engineError) {
         return respondSqlError(
           res,

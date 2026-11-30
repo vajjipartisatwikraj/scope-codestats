@@ -51,7 +51,7 @@ const testCaseSchema = new mongoose.Schema({
  * SQL question testcase reference.
  *
  * Unlike programming questions, SQL testcase data (seed + expected rows) is not
- * stored here. It lives in the SQLJudge private S3 bucket, and only the
+ * stored here. It lives in the SQL judge's private S3 folder, and only the
  * identifier and object keys are kept for provenance and auditing.
  */
 const sqlTestcaseRefSchema = new mongoose.Schema(
@@ -66,7 +66,7 @@ const sqlTestcaseRefSchema = new mongoose.Schema(
 
 /**
  * Everything needed to grade and render a SQL question, without duplicating the
- * testcase data that SQLJudge owns.
+ * testcase data that the SQL judge owns.
  *
  * `judgeQuestionId` + `judgeVersion` are the engine's own identifiers; they are
  * a different namespace from this document's `_id`. Question paths in S3 are
@@ -325,14 +325,14 @@ const questionSchema = new mongoose.Schema({
 questionSchema.index({ module: 1, "importedFrom.questionId": 1 }, { sparse: true });
 
 // ✅ SQL VALIDATION: a SQL question is only usable if it points at a published
-// SQLJudge question, since that is where its testcases and expected output live.
+// published SQL judge question, since that is where its testcases and expected output live.
 questionSchema.pre("validate", function (next) {
   if (this.type !== "sql") return next();
 
   if (!this.sqlMeta || !this.sqlMeta.judgeQuestionId) {
     return next(
       new Error(
-        "SQL questions require sqlMeta.judgeQuestionId referencing a published SQLJudge question"
+        "SQL questions require sqlMeta.judgeQuestionId referencing a published SQL judge question"
       )
     );
   }

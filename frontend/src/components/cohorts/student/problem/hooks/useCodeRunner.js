@@ -39,6 +39,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
   const [sqlBusy, setSqlBusy] = useState(null); // 'RUN' | 'SUBMIT' | null
   const [outcome, setOutcome] = useState(NO_RESULTS);
   const [sqlResult, setSqlResult] = useState(null);
+  const [limitNotice, setLimitNotice] = useState(''); // the server's words when a daily SQL limit is used up
   const [inputTab, setInputTab] = useState(0); // 0 test cases, 1 custom input
   const [panelMode, setPanelMode] = useState('testrun'); // 'testrun' | 'debug'
   const [customInput, setCustomInput] = useState('');
@@ -178,7 +179,14 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
 
   // ---- SQL --------------------------------------------------------------------------------------
 
-  /** A run is practice: graded on the visible cases, never recorded, never counted */
+  /** A daily limit that is used up is told in a dialog, not in the console: true when the failure was that */
+  const showLimit = (error) => {
+    const data = error?.response?.data;
+    if (data?.code !== 'SQL_LIMIT_REACHED') return false;
+    setLimitNotice(data.message);
+    return true;
+  };
+  /** A run is practice: graded on the visible cases, never recorded, never counted towards progress */
   const runSql = async () => {
     if (!code.trim()) {
       toast.error('Write a query before running');
@@ -189,7 +197,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
     try {
       setSqlResult(await runSqlQuery(ids.cohortId, ids.moduleId, ids.questionId, code));
     } catch (error) {
-      setSqlResult({ mode: 'RUN', status: 'ERROR', error: toSqlErrorMessage(error, 'Failed to run the query'), passed: 0, total: 0 });
+      if (!showLimit(error)) setSqlResult({ mode: 'RUN', status: 'ERROR', error: toSqlErrorMessage(error, 'Failed to run the query'), passed: 0, total: 0 });
     } finally {
       setSqlBusy(null);
     }
@@ -220,7 +228,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
       });
       refreshSubmissions();
     } catch (error) {
-      setSqlResult({ mode: 'SUBMIT', status: 'ERROR', error: toSqlErrorMessage(error, 'Failed to submit the query'), passed: 0, total: 0 });
+      if (!showLimit(error)) setSqlResult({ mode: 'SUBMIT', status: 'ERROR', error: toSqlErrorMessage(error, 'Failed to submit the query'), passed: 0, total: 0 });
     } finally {
       setSqlBusy(null);
     }
@@ -268,7 +276,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
   return {
     language, selectLanguage, code, setCode,
     busy, running, submitting, sqlBusy,
-    outcome, sqlResult,
+    outcome, sqlResult, limitNotice, dismissLimitNotice: () => setLimitNotice(''),
     inputTab, setInputTab, panelMode, changePanelMode,
     customInput, setCustomInput, customOutput,
     run, submit,

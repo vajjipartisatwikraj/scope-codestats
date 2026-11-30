@@ -1,18 +1,17 @@
 #!/usr/bin/env node
 /**
- * Verifies the SQL question integration against the live SQLJudge engine.
+ * Verifies the SQL question integration end to end: the S3 bucket and the Lambda executor.
  *
- * Covers the pieces that do not need a database: engine reachability, the
- * question payload validator, the "Generate Outputs" and "Validate testcases"
- * authoring actions, the run/submit grading calls, and the verdict-to-score
- * mapping used when recording a submission.
+ * Covers the pieces that do not need a database: the settings, the question payload validator,
+ * the "Generate Outputs" and "Validate testcases" authoring actions, publishing a probe question,
+ * the run/submit grading calls, and the verdict-to-score mapping used when recording a submission.
  *
  * Usage:  node scripts/sql-judge-check.js
- * Publishing is only attempted when SQLJUDGE_ADMIN_TOKEN is configured.
+ * It writes one question, "integration-probe", to the bucket (and replaces it on every run).
  */
 
-// Load backend/.env the same way the server does, so the engine URL and admin
-// token are picked up when this script is run directly.
+// Load backend/.env the same way the server does, so the bucket and the function are picked up
+// when this script is run directly.
 require("dotenv").config({
   path: require("node:path").resolve(__dirname, "..", ".env"),
 });
@@ -38,7 +37,7 @@ const SAMPLE = {
   description: "<p>Return the average salary per department.</p>",
   difficultyLevel: "medium",
   marks: 10,
-  judgeQuestionId: "question-101",
+  judgeQuestionId: "integration-probe",
   judgeVersion: 1,
   schemaSql:
     "CREATE TABLE employees (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL, department VARCHAR(50) NOT NULL, salary DECIMAL(10,2) NOT NULL);",
@@ -55,15 +54,15 @@ const SAMPLE = {
       id: "tc-02",
       visible: false,
       seedSql:
-        "INSERT INTO employees (id, name, department, salary) VALUES (1,'Solo','OPS',42000);",
+        "INSERT INTO employees (id, name, department, salary) VALUES (1,'A','OPS',10000),(2,'B','OPS',10000),(3,'C','OPS',10001);",
     },
   ],
 };
 
 const CORRECT_SQL =
   "SELECT department, ROUND(AVG(salary), 2) AS avg_salary FROM employees GROUP BY department ORDER BY department;";
-// Fails only on the hidden testcases: the visible seeds happen to average to
-// values that already have two decimal places.
+// Fails only on the hidden testcase: the visible seeds average to whole numbers (65000, 50000), but the
+// hidden one averages to 10000.3333..., which differs from the ROUND(..., 2) answer 10000.33.
 const WRONG_SQL =
   "SELECT department, AVG(salary) AS avg_salary FROM employees GROUP BY department ORDER BY department;";
 // Fails immediately on the first visible testcase: the column is misnamed.
@@ -71,22 +70,17 @@ const VISIBLY_WRONG_SQL =
   "SELECT department, ROUND(AVG(salary), 2) AS average_salary FROM employees GROUP BY department ORDER BY department;";
 
 (async () => {
-  console.log(`\nSQL engine: ${sqlJudge.BASE_URL}`);
-  console.log(`Admin token configured: ${sqlJudge.isAdminConfigured()}\n`);
+  const health = sqlJudge.health();
+  console.log(`\nSQL executor: ${health.executor} (${health.region})`);
+  console.log(`Question storage: ${health.storage}\n`);
 
-  console.log("Engine reachability");
-  let health = null;
-  try {
-    health = await sqlJudge.health();
-  } catch (err) {
-    check("GET /health", false, err.message);
-  }
-  check("engine reports UP", health?.status === "UP", health?.status);
-  check("question storage configured", health?.storage?.bucket === "configured");
+  console.log("Settings");
+  check("executor configured", health.executor !== "MISSING");
+  check("question storage configured", health.storage === "configured");
 
   console.log("\nPayload validation");
   const parsed = service.parseSqlQuestionPayload(SAMPLE);
-  check("valid payload parses", parsed.judgeQuestionId === "question-101");
+  check("valid payload parses", parsed.judgeQuestionId === "integration-probe");
   check("visible/hidden split preserved", parsed.testcases.filter((t) => t.visible).length === 1);
 
   const rejects = [
@@ -114,9 +108,17 @@ const VISIBLY_WRONG_SQL =
     check(`rejects ${name}`, threw);
   }
 
-  console.log("\nUser grading: POST /run (visible testcases)");
+  console.log("\nPublishing the probe question");
+  try {
+    const published = await service.publishToJudge({ ...parsed, overwrite: true });
+    check("probe question published", published.objects > 0, String(published.objects));
+  } catch (err) {
+    check("probe question published", false, err.message);
+    process.exit(1);
+  }
+  console.log("\nUser grading: run (visible testcases)");
   const run = await sqlJudge.run({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: CORRECT_SQL,
   });
@@ -128,7 +130,7 @@ const VISIBLY_WRONG_SQL =
   );
 
   const runWrong = await sqlJudge.run({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: VISIBLY_WRONG_SQL,
   });
@@ -143,7 +145,7 @@ const VISIBLY_WRONG_SQL =
   check("failing run exposes expected rows for visible cases", Boolean(failedCase?.expected));
 
   const runHiddenOnly = await sqlJudge.run({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: WRONG_SQL,
   });
@@ -154,16 +156,16 @@ const VISIBLY_WRONG_SQL =
   );
 
   const runError = await sqlJudge.run({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: "SELECT * FROM does_not_exist;",
   });
   check("invalid SQL reports ERROR", runError.status === "ERROR", runError.status);
   check("invalid SQL returns a message", Boolean(runError.error));
 
-  console.log("\nUser grading: POST /submit (all testcases)");
+  console.log("\nUser grading: submit (all testcases)");
   const submitOk = await sqlJudge.submit({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: CORRECT_SQL,
   });
@@ -172,7 +174,7 @@ const VISIBLY_WRONG_SQL =
   check("submission withholds testcase detail", submitOk.testcases === undefined);
 
   const submitBad = await sqlJudge.submit({
-    questionId: "question-101",
+    questionId: "integration-probe",
     version: 1,
     sql: WRONG_SQL,
   });
@@ -205,17 +207,8 @@ const VISIBLY_WRONG_SQL =
     gradedTimeout.status
   );
 
-  console.log("\nAdmin authoring");
-  if (!sqlJudge.isAdminConfigured()) {
-    console.log("  [SKIP] SQLJUDGE_ADMIN_TOKEN not set: authoring actions not exercised");
-  } else {
-    try {
-      await sqlJudge.adminPing();
-      check("admin token accepted", true);
-    } catch (err) {
-      check("admin token accepted", false, err.message);
-    }
-
+  console.log("\nAuthoring");
+  {
     try {
       const generated = await service.generateOutputs(parsed);
       check(

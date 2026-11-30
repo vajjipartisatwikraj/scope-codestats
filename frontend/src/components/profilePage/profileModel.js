@@ -157,14 +157,11 @@ export const basicsPayload = (draft, { includeRoll = false } = {}) => ({
 export const platformsDraft = (profile) =>
   Object.fromEntries(PLATFORMS.map((platform) => [platform.key, profile.profiles?.[platform.key]?.username || '']));
 
-export function validatePlatforms(draft, { requireAll = false } = {}) {
+export function validatePlatforms(draft) {
   const errors = {};
   PLATFORMS.forEach((platform) => {
     const raw = draft[platform.key] || '';
-    if (!usernameFrom(raw)) {
-      if (requireAll) errors[platform.key] = `Enter your ${platform.name} username so your score includes it.`;
-      return;
-    }
+    if (!usernameFrom(raw)) return;
     const problem = platformError(platform, raw);
     if (problem) errors[platform.key] = problem;
   });
