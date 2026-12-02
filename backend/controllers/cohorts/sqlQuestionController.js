@@ -15,6 +15,7 @@ const { blockedByExamWindow } = require("../../services/cohorts/examGateService"
 const { isAdminOrTeacher } = require("../../utils/userHelpers");
 const { resolveModuleContext, respondSqlError } = require("./sqlHelpers");
 const { sqlJudge } = require("../../services/judges");
+const sqlStudio = require("../../services/sqlStudio/sqlStudioService");
 const log = require("../../utils/logger").scope("COHORT-SQL");
 
 /**
@@ -72,6 +73,102 @@ const validateTestcases = async (req, res) => {
 };
 
 /**
+ * Saves a SQL question in a module the way every question is saved, and wires it into the progress of every
+ * related cohort. `published` is what the SQL judge answered when the question was just published, or null for a
+ * question imported from SQLStudio (it is already published: the cohort question points at the same files).
+ */
+const createInModule = async ({ req, res, module, relatedCohorts, input, published, imported = false }) => {
+  // 2) Read back the published question so stored columns match the engine.
+  let expectedColumns = published?.outputColumns || [];
+  if (expectedColumns.length === 0) {
+    try {
+      const fetched = await sqlJudge.getQuestion(
+        input.judgeQuestionId,
+        input.judgeVersion
+      );
+      expectedColumns = fetched?.question?.outputFormat?.columns || [];
+    } catch (readError) {
+      log.warn(
+        "⚠️ Published SQL question could not be read back for output columns:",
+        readError.message
+      );
+    }
+  }
+
+  // 3) Persist locally using the same shape as other question types.
+  const questionData = sqlQuestionService.buildQuestionDocument(input, published, {
+    moduleId: module._id,
+    createdBy: req.user.id,
+    expectedColumns,
+  });
+
+  let question;
+  try {
+    question = new Question(questionData);
+    await question.save();
+
+    module.questions.push(question._id);
+    await module.save();
+  } catch (persistError) {
+    log.error(
+      `❌ SQL question published to S3 but could not be saved locally. ` +
+        `Republish with overwrite:true after fixing the cause. ` +
+        `questionId=${input.judgeQuestionId} version=${input.judgeVersion}`,
+      persistError
+    );
+    return res.status(500).json({
+      message:
+        "The question was published to S3 but could not be saved. Retry with overwrite enabled.",
+      code: "SQL_QUESTION_PERSIST_FAILED",
+      judgeQuestionId: input.judgeQuestionId,
+      judgeVersion: input.judgeVersion,
+      error: persistError.message,
+    });
+  }
+
+  // 4) Mirror progress bookkeeping for every related cohort.
+  const relatedCohortIds = relatedCohorts.map((c) => c._id);
+  const userCohorts = await UserCohort.find({
+    cohort: { $in: relatedCohortIds },
+  });
+
+  for (const userCohort of userCohorts) {
+    const moduleProgressIndex = userCohort.moduleProgress.findIndex(
+      (mp) => mp.module.toString() === module._id.toString()
+    );
+    if (moduleProgressIndex !== -1) {
+      userCohort.moduleProgress[moduleProgressIndex].totalQuestions += 1;
+      userCohort.questionProgress.push({
+        question: question._id,
+        attempts: 0,
+        solved: false,
+        bestScore: 0,
+      });
+      await userCohort.save();
+    }
+  }
+
+  log.debug(
+    `✅ SQL question "${input.title}" published (${input.judgeQuestionId} v${input.judgeVersion}) ` +
+      `and added to ${relatedCohorts.length} cohort(s)`
+  );
+
+  res.status(201).json({
+    message: `SQL question ${imported ? "imported" : "created"} and added to ${relatedCohorts.length} cohort(s)`,
+    question,
+    affectedCohorts: relatedCohorts,
+    publish: {
+      judgeQuestionId: input.judgeQuestionId,
+      judgeVersion: input.judgeVersion,
+      objects: published?.objects ?? null,
+      visible: input.testcases.filter((tc) => tc.visible).length,
+      hidden: input.testcases.filter((tc) => !tc.visible).length,
+      outputColumns: expectedColumns,
+    },
+  });
+};
+
+/**
  * ADMIN — Submit (publish).
  *
  * Publishes the question to S3 through the engine, then creates the Question in
@@ -112,99 +209,46 @@ const publishSqlQuestion = async (req, res) => {
       });
     }
 
-    // 1) Publish to S3. The engine regenerates expected output itself.
+    // 1) Publish to S3. The judge regenerates the expected output itself.
     const published = await sqlQuestionService.publishToJudge(input);
-
-    // 2) Read back the published question so stored columns match the engine.
-    let expectedColumns = published?.outputColumns || [];
-    if (expectedColumns.length === 0) {
-      try {
-        const fetched = await sqlJudge.getQuestion(
-          input.judgeQuestionId,
-          input.judgeVersion
-        );
-        expectedColumns = fetched?.question?.outputFormat?.columns || [];
-      } catch (readError) {
-        log.warn(
-          "⚠️ Published SQL question could not be read back for output columns:",
-          readError.message
-        );
-      }
-    }
-
-    // 3) Persist locally using the same shape as other question types.
-    const questionData = sqlQuestionService.buildQuestionDocument(input, published, {
-      moduleId: module._id,
-      createdBy: req.user.id,
-      expectedColumns,
-    });
-
-    let question;
-    try {
-      question = new Question(questionData);
-      await question.save();
-
-      module.questions.push(question._id);
-      await module.save();
-    } catch (persistError) {
-      log.error(
-        `❌ SQL question published to S3 but could not be saved locally. ` +
-          `Republish with overwrite:true after fixing the cause. ` +
-          `questionId=${input.judgeQuestionId} version=${input.judgeVersion}`,
-        persistError
-      );
-      return res.status(500).json({
-        message:
-          "The question was published to S3 but could not be saved. Retry with overwrite enabled.",
-        code: "SQL_QUESTION_PERSIST_FAILED",
-        judgeQuestionId: input.judgeQuestionId,
-        judgeVersion: input.judgeVersion,
-        error: persistError.message,
-      });
-    }
-
-    // 4) Mirror progress bookkeeping for every related cohort.
-    const relatedCohortIds = relatedCohorts.map((c) => c._id);
-    const userCohorts = await UserCohort.find({
-      cohort: { $in: relatedCohortIds },
-    });
-
-    for (const userCohort of userCohorts) {
-      const moduleProgressIndex = userCohort.moduleProgress.findIndex(
-        (mp) => mp.module.toString() === module._id.toString()
-      );
-      if (moduleProgressIndex !== -1) {
-        userCohort.moduleProgress[moduleProgressIndex].totalQuestions += 1;
-        userCohort.questionProgress.push({
-          question: question._id,
-          attempts: 0,
-          solved: false,
-          bestScore: 0,
-        });
-        await userCohort.save();
-      }
-    }
-
-    log.debug(
-      `✅ SQL question "${input.title}" published (${input.judgeQuestionId} v${input.judgeVersion}) ` +
-        `and added to ${relatedCohorts.length} cohort(s)`
-    );
-
-    res.status(201).json({
-      message: `SQL question created and added to ${relatedCohorts.length} cohort(s)`,
-      question,
-      affectedCohorts: relatedCohorts,
-      publish: {
-        judgeQuestionId: input.judgeQuestionId,
-        judgeVersion: input.judgeVersion,
-        objects: published?.objects ?? null,
-        visible: input.testcases.filter((tc) => tc.visible).length,
-        hidden: input.testcases.filter((tc) => !tc.visible).length,
-        outputColumns: expectedColumns,
-      },
-    });
+    // 2) to 4) Save the question and wire it into the cohorts.
+    return await createInModule({ req, res, module, relatedCohorts, input, published });
   } catch (err) {
     respondSqlError(res, err, "Failed to create the SQL question");
+  }
+};
+
+/**
+ * ADMIN — Import from SQLStudio.
+ *
+ * Adds a question of SQLStudio to the module. Nothing is published again and the judge is not called: the
+ * cohort question points at the same files and the same version, so a later change in SQLStudio (a new version)
+ * never changes a question that is already in a cohort.
+ */
+const importSqlQuestion = async (req, res) => {
+  try {
+    const context = await resolveModuleContext(req);
+    if (context.error) {
+      return res.status(context.error.status).json(context.error.body);
+    }
+    const { module } = context;
+    const { problemId, version } = req.body || {};
+    if (typeof problemId !== "string" || !problemId.trim()) {
+      return res.status(400).json({ message: "Choose a SQLStudio question to import." });
+    }
+    const input = await sqlStudio.loadForImport(problemId.trim(), version);
+    const alreadyThere = await Question.exists({
+      module: module._id,
+      "sqlMeta.judgeQuestionId": input.judgeQuestionId,
+      "sqlMeta.judgeVersion": input.judgeVersion,
+    });
+    if (alreadyThere) {
+      return res.status(409).json({ message: "This question is already in the module.", code: "ALREADY_IN_MODULE" });
+    }
+    const relatedCohorts = await cascadeService.getRelatedCohorts(req.params.cohortId);
+    return await createInModule({ req, res, module, relatedCohorts, input, published: null, imported: true });
+  } catch (err) {
+    respondSqlError(res, err, "Failed to import the SQL question");
   }
 };
 
@@ -359,6 +403,7 @@ module.exports = {
   generateOutputs,
   validateTestcases,
   publishSqlQuestion,
+  importSqlQuestion,
   getSqlContext,
   runSqlQuery,
 };

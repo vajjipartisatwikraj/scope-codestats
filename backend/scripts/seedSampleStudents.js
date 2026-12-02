@@ -1,511 +1,438 @@
 /**
- * Sample data: 100 students with platform profiles, platform history and score history.
+ * Seed 10 realistic sample students into the database.
  *
- *   node scripts/seedSampleStudents.js            add the sample students
- *   node scripts/seedSampleStudents.js --remove   delete them again (and only them)
- *   node scripts/seedSampleStudents.js --count=50 a different number of students
+ * Run from the backend/ folder:
+ *   node scripts/seedSampleStudents.js
+ *   node scripts/seedSampleStudents.js --dry-run   (shows what would be inserted, writes nothing)
  *
- * What is created (all of it for the sample students only):
- *   User           names across all departments and all (non graduated) years
- *   Profile        LeetCode, Codeforces, CodeChef, HackerRank, GitHub (most students link
- *                  some of them) and the internal Scope-CodeStats platform
- *   PlatformSnapshot  sparse daily history of problems, difficulty, rating and contests
- *   ScoreHistory      sparse daily history of every platform score and the total score
+ * Each student gets:
+ *   • A User document with full profile (name, roll number, gender, email, username, department,
+ *     section, graduating year, mobile, education, skills, interests, about, LinkedIn, ranking info)
+ *   • Profile documents for leetcode, codeforces, codechef and scopecodestats
+ *   • A ScoreHistory entry for today's totals
  *
- * Every number is simulated day by day over the last 180 days with the same score formulas
- * the platform scrapers use, so a profile's current numbers are the end of its history.
- * The data is reproducible (fixed random seed) and recognisable: emails are
- * sample.NNN@mlrit.ac.in and roll numbers start with SMP. --remove deletes by those two
- * markers together, so real students are never touched.
- *
- * Uses MONGODB_URI from backend/.env (or the environment).
+ * The script skips any student whose email or roll number already exists so it is safe to run twice.
  */
-require("dotenv").config({ path: require("path").resolve(__dirname, "../.env") });
-const mongoose = require("mongoose");
-const connectDB = require("../config/db");
-const User = require("../models/User");
-const Profile = require("../models/Profile");
-const PlatformSnapshot = require("../models/PlatformSnapshot");
-const ScoreHistory = require("../models/ScoreHistory");
-const AcademicYearConfig = require("../models/AcademicYearConfig");
-// Deleting users cascades to every model that references them (User.js), so all models must
-// be registered, as they are in the server.
-for (const file of require("fs").readdirSync(require("path").join(__dirname, "../models"))) {
-  if (file.endsWith(".js")) require(`../models/${file}`);
-}
-const { dayKeyOf, addDays, listDayKeys } = require("../utils/dayKeys");
-const { updateWeeklyActivity } = require("../services/weeklyActivity/weeklyActivityService");
 
-const HISTORY_DAYS = 180;
-const SEED = 20260101;
-const EMAIL_PATTERN = /^sample\.\d{3,}@mlrit\.ac\.in$/;
-const ROLL_PATTERN = /^SMP/;
+require('dotenv').config();
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const Profile = require('../models/Profile');
+const ScoreHistory = require('../models/ScoreHistory');
 
-const DEPARTMENTS = ["CSE", "CSM", "CSD", "CSC", "CSIT", "IT", "ECE", "EEE", "MECH", "AERO"];
-const SECTIONS = ["A", "B", "C"];
-const YEAR_FACTOR = { "First Year": 0, "Second Year": 1, "Third Year": 2, "Fourth Year": 3 };
+const DRY = process.argv.includes('--dry-run');
 
-const FEMALE = ["Ananya", "Priya", "Sneha", "Lakshmi", "Divya", "Kavya", "Meghana", "Harini", "Pooja", "Sravani", "Nikitha", "Swathi", "Bhavana", "Anjali", "Keerthi", "Tejaswini", "Mounika", "Varsha", "Ishita", "Rashmi", "Sahithi", "Navya", "Pranavi", "Deepika", "Aishwarya"];
-const MALE = ["Aarav", "Rohith", "Karthik", "Vamshi", "Sai Teja", "Arjun", "Harsha", "Naveen", "Pradeep", "Rahul", "Srikanth", "Vikram", "Manoj", "Charan", "Abhinav", "Yashwanth", "Kiran", "Rakesh", "Tarun", "Girish", "Sandeep", "Mahesh", "Varun", "Nithin", "Ajay"];
-const SURNAMES = ["Reddy", "Sharma", "Rao", "Naidu", "Kumar", "Varma", "Chowdary", "Goud", "Yadav", "Patel", "Nair", "Iyer", "Gupta", "Mehta", "Singh", "Pillai", "Verma", "Das", "Joshi", "Menon", "Bhat", "Kulkarni", "Shetty", "Prasad", "Murthy", "Raju", "Babu", "Chauhan", "Agarwal", "Thakur", "Banerjee", "Desai", "Hegde", "Kapoor", "Saxena", "Tiwari", "Mishra", "Pandey", "Naik", "Kamath"];
-const SKILLS = ["Java", "Python", "C++", "JavaScript", "React", "Node.js", "SQL", "MongoDB", "Data Structures", "Machine Learning", "Spring Boot", "Docker"];
-const INTERESTS = ["Competitive programming", "Web development", "Open source", "AI", "Cloud", "Cybersecurity", "App development", "Data science"];
+// ── Sample data ───────────────────────────────────────────────────────────────
 
-// ─── Random numbers (reproducible) ──────────────────────────────────────────
-
-function mulberry32(seed) {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const rng = mulberry32(SEED);
-const between = (min, max) => min + rng() * (max - min);
-const int = (min, max) => Math.floor(between(min, max + 1));
-const pick = (list) => list[Math.floor(rng() * list.length)];
-const chance = (p) => rng() < p;
-const shuffle = (list) => {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-};
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const weekdayOf = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
-
-// ─── Score formulas (the same as services/platformScraper) ──────────────────
-
-const scoreLeetCode = ({ solved, rating, contests }) =>
-  Math.round(solved * 5 + (contests >= 3 && rating > 1400 ? (rating - 1400) ** 2 / 30 : 0) + contests * 50);
-const scoreCodeforces = ({ solved, rating, contests }) =>
-  Math.round(solved * 5 + (contests >= 3 && rating > 1000 ? (rating - 1000) ** 2 / 30 : 0) + contests * 50);
-const scoreCodeChef = ({ solved, rating, contests }) =>
-  Math.round(solved * 0.5 + (contests >= 3 && rating > 1100 ? (rating - 1100) ** 2 / 30 : 0) + contests * 50);
-const scoreHackerRank = ({ solved }) => solved * 5; // as in services/platformScraper/hackerrank.js
-const scoreGitHub = ({ repos, stars }) => Math.round(Math.min(repos * 10, 1000) + stars * 5);
-
-// ─── Simulation of one student ──────────────────────────────────────────────
-
-const CONTEST_PLATFORMS = {
-  // weekdays contests are held on (0 = Sunday), and the chance a student takes part
-  leetcode: { weekdays: [0], chance: (a) => 0.05 + a * 0.4, ratingBase: (a) => 1350 + a * 750, score: scoreLeetCode, base: 40, per: 60, contests: 2.5 },
-  codeforces: { weekdays: [2, 5], chance: (a) => 0.03 + a * 0.2, ratingBase: (a) => 750 + a * 1000, score: scoreCodeforces, base: 15, per: 30, contests: 3 },
-  codechef: { weekdays: [3], chance: (a) => 0.05 + a * 0.25, ratingBase: (a) => 1000 + a * 900, score: scoreCodeChef, base: 25, per: 40, contests: 2 },
-};
-
-/** Starting state of a rated platform when the student links it. */
-function startRated(platform, ability, yearFactor) {
-  const spec = CONTEST_PLATFORMS[platform];
-  let solved = Math.round(ability * (spec.base + yearFactor * spec.per) * between(0.8, 1.2));
-  const contests = Math.round(ability * yearFactor * spec.contests * between(0.4, 1.2));
-  const rating = contests > 0 ? Math.round(spec.ratingBase(ability) + between(-80, 80)) : 0;
-  let easy = 0;
-  let medium = 0;
-  let hard = 0;
-  if (platform === "leetcode") {
-    easy = Math.round(solved * 0.5);
-    medium = Math.min(Math.round(solved * 0.4), solved - easy);
-    hard = Math.max(0, solved - easy - medium);
-    solved = easy + medium + hard;
-  }
-  return { solved, easy, medium, hard, contests, rating, maxRating: rating };
-}
-
-/** Adds solved problems; on LeetCode they are split by difficulty so the parts add up. */
-function addSolved(platform, state, count, ability) {
-  if (platform !== "leetcode") {
-    state.solved += count;
-    return;
-  }
-  for (let i = 0; i < count; i++) {
-    const roll = rng();
-    if (roll < 0.05 + ability * 0.2) state.hard += 1;
-    else if (roll < 0.5 + ability * 0.1) state.medium += 1;
-    else state.easy += 1;
-    state.solved += 1;
-  }
-}
-
-/** One more day on a platform with contests. */
-function stepRated(platform, state, key, ability) {
-  const spec = CONTEST_PLATFORMS[platform];
-  const next = { ...state };
-  if (chance(0.05 + ability * 0.4)) addSolved(platform, next, 1 + Math.floor(rng() * (1 + ability * 3)), ability);
-  if (spec.weekdays.includes(weekdayOf(key)) && chance(spec.chance(ability))) {
-    next.contests += 1;
-    if (chance(0.5)) addSolved(platform, next, 1, ability); // a problem solved in the contest
-    next.rating =
-      next.rating === 0
-        ? Math.round(spec.ratingBase(ability) + between(-120, 60))
-        : // pulled toward what a student of this ability would settle at, plus the contest's noise
-          Math.max(500, Math.round(next.rating + (spec.ratingBase(ability) - next.rating) * 0.08 + between(-45, 55)));
-    next.maxRating = Math.max(next.maxRating, next.rating);
-  }
-  return next;
-}
-
-function simulateStudent({ ability, yearFactor, linked, linkDay, days }) {
-  const rated = {};
-  let hackerrank = null;
-  let github = null;
-  let codestats = null;
-
-  const snapshots = []; // PlatformSnapshot rows (before the user id is attached)
-  const scoreRows = []; // ScoreHistory rows
-  const lastSnapshot = {};
-  let lastScores = null;
-
-  const names = Object.fromEntries(Object.entries(linked).map(([p, u]) => [p, u]));
-
-  days.forEach((key, index) => {
-    // Link platforms on their day: the start of their history.
-    for (const platform of Object.keys(CONTEST_PLATFORMS)) {
-      if (linked[platform] && linkDay[platform] === index) rated[platform] = startRated(platform, ability, yearFactor);
-    }
-    if (linked.hackerrank && linkDay.hackerrank === index) {
-      hackerrank = { solved: Math.round(ability * (25 + yearFactor * 25) * between(0.8, 1.2)) };
-    }
-    if (linked.github && linkDay.github === index) {
-      const repos = 1 + Math.round(ability * (4 + yearFactor * 4) * between(0.7, 1.3));
-      const commits = Math.round(repos * between(15, 45) * (0.5 + ability));
-      github = { repos, stars: Math.round(ability * repos * between(0, 1.5)), commits, followers: int(0, 6 + Math.round(ability * 30)), following: int(2, 40) };
-    }
-    if (index === 0) {
-      const cohortScore = Math.round(ability * yearFactor * between(100, 260));
-      codestats = { cohortScore, cohortProblems: Math.round(cohortScore / 14), practice: Math.round(ability * yearFactor * 1.5) };
-    }
-
-    // One more day of activity (not on the day a platform is linked).
-    if (index > 0) {
-      for (const platform of Object.keys(rated)) {
-        if (linkDay[platform] < index) rated[platform] = stepRated(platform, rated[platform], key, ability);
-      }
-      if (hackerrank && linkDay.hackerrank < index && chance(0.03 + ability * 0.18)) hackerrank.solved += int(1, 3);
-      if (github && linkDay.github < index) {
-        if (chance(0.2 + ability * 0.6)) github.commits += int(1, 2 + Math.round(ability * 6));
-        if (chance(0.008 + ability * 0.02)) github.repos += 1;
-        if (chance(ability * 0.05)) github.stars += 1;
-        if (chance(0.02)) github.followers += 1;
-      }
-      if (chance(0.1 + ability * 0.3)) {
-        const gained = int(10, 60);
-        codestats.cohortScore += gained;
-        codestats.cohortProblems += Math.max(1, Math.round(gained / 14));
-      }
-      if (chance(0.01 + ability * 0.02)) codestats.practice += 1;
-    }
-
-    // Platform snapshots: stored on the link day, then only when a number changed.
-    for (const platform of ["leetcode", "codeforces", "codechef", "hackerrank"]) {
-      const state = platform === "hackerrank" ? hackerrank : rated[platform];
-      if (!state) continue;
-      const metrics = platform === "hackerrank"
-        ? { problemsSolved: state.solved, easyProblemsSolved: 0, mediumProblemsSolved: 0, hardProblemsSolved: 0, rating: 0, contestsParticipated: 0 }
-        : { problemsSolved: state.solved, easyProblemsSolved: state.easy, mediumProblemsSolved: state.medium, hardProblemsSolved: state.hard, rating: state.rating, contestsParticipated: state.contests };
-      const previous = lastSnapshot[platform];
-      if (!previous || Object.keys(metrics).some((m) => metrics[m] !== previous[m])) {
-        snapshots.push({ platform, dateKey: key, username: names[platform], usernameKey: names[platform].toLowerCase(), ...metrics });
-        lastSnapshot[platform] = metrics;
-      }
-    }
-
-    // Scores of every linked platform, and the total.
-    const scores = {};
-    for (const platform of Object.keys(rated)) scores[platform] = CONTEST_PLATFORMS[platform].score({ solved: rated[platform].solved, rating: rated[platform].rating, contests: rated[platform].contests });
-    if (hackerrank) scores.hackerrank = scoreHackerRank({ solved: hackerrank.solved });
-    if (github) scores.github = scoreGitHub(github);
-    scores.scopecodestats = codestats.cohortScore;
-    const total = Object.values(scores).reduce((a, b) => a + b, 0);
-    const signature = JSON.stringify([total, scores]);
-    if (signature !== lastScores) {
-      scoreRows.push({ dateKey: key, totalScore: total, scores });
-      lastScores = signature;
-    }
-  });
-
-  return { rated, hackerrank, github, codestats, snapshots, scoreRows };
-}
-
-// ─── Building the data ──────────────────────────────────────────────────────
-
-const TIERS = [
-  ["star", 10, [0.85, 1]],
-  ["strong", 25, [0.6, 0.85]],
-  ["average", 40, [0.3, 0.6]],
-  ["beginner", 25, [0.05, 0.3]],
+const STUDENTS = [
+  {
+    name: 'Arjun Krishnaswamy',
+    username: 'arjun.krishnaswamy',
+    email: 'arjun.krishnaswamy@mlrit.ac.in',
+    rollNumber: '21Q61A0501',
+    gender: 'Male',
+    department: 'CSE',
+    section: 'A',
+    graduatingYear: 2025,
+    mobileNumber: '9876543210',
+    about: 'Competitive programmer who enjoys graph problems and system design. Looking to join a top product company.',
+    linkedinUrl: 'https://linkedin.com/in/arjun-krishnaswamy',
+    interests: ['Competitive Programming', 'System Design', 'Open Source'],
+    education: [
+      { level: 'School', name: 'Kendriya Vidyalaya No. 1', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 91.4, stream: '' },
+      { level: 'Intermediate', name: 'Narayana Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 96.2, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.9, stream: 'CSE' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['C++', 'Java', 'Python', 'Go'] },
+      { name: 'Technologies', skills: ['Spring Boot', 'Kafka', 'Redis', 'PostgreSQL'] },
+    ],
+    platforms: {
+      leetcode: { username: 'arjun_kris', score: 2340, problemsSolved: 487, easyProblemsSolved: 180, mediumProblemsSolved: 243, hardProblemsSolved: 64, rating: 1872, contestsParticipated: 38 },
+      codeforces: { username: 'arjun_kris', score: 1850, rating: 1706, maxRating: 1735, rank: 'Expert', contestsParticipated: 52 },
+      codechef: { username: 'arjun_kris', score: 1620, rating: 1823, maxRating: 1823, rank: '4-star', contestsParticipated: 29 },
+    },
+    rankingInfo: { overallRank: 3, departmentRank: 2, percentile: 97.6 },
+  },
+  {
+    name: 'Priya Venkataraman',
+    username: 'priya.venkataraman',
+    email: 'priya.venkataraman@mlrit.ac.in',
+    rollNumber: '21Q61A0502',
+    gender: 'Female',
+    department: 'CSE',
+    section: 'A',
+    graduatingYear: 2025,
+    mobileNumber: '9876543211',
+    about: 'Full-stack developer with a love for clean UI and fast APIs. Active open-source contributor.',
+    linkedinUrl: 'https://linkedin.com/in/priya-venkataraman',
+    interests: ['Full Stack Development', 'UI/UX Design', 'Machine Learning'],
+    education: [
+      { level: 'School', name: 'Bhashyam High School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 94.0, stream: '' },
+      { level: 'Intermediate', name: 'Sri Chaitanya Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 97.8, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 9.2, stream: 'CSE' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['JavaScript', 'TypeScript', 'Python'] },
+      { name: 'Technologies', skills: ['React', 'Node.js', 'MongoDB', 'Docker'] },
+    ],
+    platforms: {
+      leetcode: { username: 'priya_vr', score: 2100, problemsSolved: 412, easyProblemsSolved: 170, mediumProblemsSolved: 198, hardProblemsSolved: 44, rating: 1793, contestsParticipated: 31 },
+      codeforces: { username: 'priya_vr', score: 1540, rating: 1572, maxRating: 1600, rank: 'Expert', contestsParticipated: 41 },
+      codechef: { username: 'priya_vr', score: 1480, rating: 1680, maxRating: 1680, rank: '4-star', contestsParticipated: 22 },
+    },
+    rankingInfo: { overallRank: 7, departmentRank: 1, percentile: 95.1 },
+  },
+  {
+    name: 'Rahul Subramaniam',
+    username: 'rahul.subramaniam',
+    email: 'rahul.subramaniam@mlrit.ac.in',
+    rollNumber: '21Q61A0503',
+    gender: 'Male',
+    department: 'IT',
+    section: 'B',
+    graduatingYear: 2025,
+    mobileNumber: '9876543212',
+    about: 'Backend engineer interested in distributed systems and cloud-native architecture.',
+    linkedinUrl: 'https://linkedin.com/in/rahul-subramaniam',
+    interests: ['Cloud Computing', 'DevOps', 'Backend Development'],
+    education: [
+      { level: 'School', name: 'DPS Hyderabad', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 88.6, stream: '' },
+      { level: 'Intermediate', name: 'Vignan Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 93.4, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.5, stream: 'IT' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['Java', 'Python', 'Go', 'Shell'] },
+      { name: 'Technologies', skills: ['AWS', 'Kubernetes', 'Terraform', 'Postgres'] },
+    ],
+    platforms: {
+      leetcode: { username: 'rahul_sub', score: 1780, problemsSolved: 341, easyProblemsSolved: 148, mediumProblemsSolved: 162, hardProblemsSolved: 31, rating: 1654, contestsParticipated: 24 },
+      codeforces: { username: 'rahul_sub', score: 1320, rating: 1459, maxRating: 1491, rank: 'Specialist', contestsParticipated: 33 },
+      codechef: { username: 'rahul_sub', score: 1200, rating: 1540, maxRating: 1540, rank: '3-star', contestsParticipated: 18 },
+    },
+    rankingInfo: { overallRank: 14, departmentRank: 3, percentile: 90.3 },
+  },
+  {
+    name: 'Sneha Iyer',
+    username: 'sneha.iyer',
+    email: 'sneha.iyer@mlrit.ac.in',
+    rollNumber: '21Q61A0504',
+    gender: 'Female',
+    department: 'CSE',
+    section: 'C',
+    graduatingYear: 2025,
+    mobileNumber: '9876543213',
+    about: 'ML enthusiast with hands-on experience in NLP and computer vision projects.',
+    linkedinUrl: 'https://linkedin.com/in/sneha-iyer-ml',
+    interests: ['Machine Learning', 'NLP', 'Computer Vision', 'Research'],
+    education: [
+      { level: 'School', name: 'Johnson Grammar School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 92.8, stream: '' },
+      { level: 'Intermediate', name: 'Sri Chaitanya Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 95.0, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 9.0, stream: 'CSE' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['Python', 'R', 'SQL'] },
+      { name: 'Technologies', skills: ['TensorFlow', 'PyTorch', 'Scikit-learn', 'HuggingFace'] },
+    ],
+    platforms: {
+      leetcode: { username: 'sneha_iyer', score: 1950, problemsSolved: 378, easyProblemsSolved: 162, mediumProblemsSolved: 185, hardProblemsSolved: 31, rating: 1721, contestsParticipated: 28 },
+      codeforces: { username: 'sneha_iyer', score: 1180, rating: 1388, maxRating: 1420, rank: 'Specialist', contestsParticipated: 27 },
+      codechef: { username: 'sneha_iyer', score: 1340, rating: 1620, maxRating: 1620, rank: '3-star', contestsParticipated: 16 },
+    },
+    rankingInfo: { overallRank: 10, departmentRank: 3, percentile: 93.4 },
+  },
+  {
+    name: 'Kiran Babu Reddy',
+    username: 'kiran.reddy',
+    email: 'kiran.reddy@mlrit.ac.in',
+    rollNumber: '21Q61A0505',
+    gender: 'Male',
+    department: 'ECE',
+    section: 'A',
+    graduatingYear: 2025,
+    mobileNumber: '9876543214',
+    about: 'Embedded systems and IoT developer with a strong foundation in C and hardware interfacing.',
+    linkedinUrl: 'https://linkedin.com/in/kiran-babu-reddy',
+    interests: ['Embedded Systems', 'IoT', 'VLSI', 'Robotics'],
+    education: [
+      { level: 'School', name: 'Silver Oaks High School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 85.2, stream: '' },
+      { level: 'Intermediate', name: 'Narayana Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 90.6, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.1, stream: 'ECE' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['C', 'C++', 'Python', 'VHDL'] },
+      { name: 'Technologies', skills: ['Arduino', 'Raspberry Pi', 'FreeRTOS', 'MATLAB'] },
+    ],
+    platforms: {
+      leetcode: { username: 'kiran_brd', score: 1120, problemsSolved: 214, easyProblemsSolved: 110, mediumProblemsSolved: 92, hardProblemsSolved: 12, rating: 1430, contestsParticipated: 14 },
+      codeforces: { username: 'kiran_brd', score: 820, rating: 1298, maxRating: 1310, rank: 'Specialist', contestsParticipated: 19 },
+      codechef: { username: 'kiran_brd', score: 950, rating: 1420, maxRating: 1420, rank: '3-star', contestsParticipated: 11 },
+    },
+    rankingInfo: { overallRank: 28, departmentRank: 4, percentile: 81.4 },
+  },
+  {
+    name: 'Divya Nair',
+    username: 'divya.nair',
+    email: 'divya.nair@mlrit.ac.in',
+    rollNumber: '21Q61A0506',
+    gender: 'Female',
+    department: 'CSM',
+    section: 'B',
+    graduatingYear: 2025,
+    mobileNumber: '9876543215',
+    about: 'Data analyst and dashboard builder. Passionate about turning raw data into actionable insights.',
+    linkedinUrl: 'https://linkedin.com/in/divya-nair-data',
+    interests: ['Data Analytics', 'Business Intelligence', 'Data Visualisation'],
+    education: [
+      { level: 'School', name: 'Meridian High School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 90.0, stream: '' },
+      { level: 'Intermediate', name: 'Vignan Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 92.2, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.7, stream: 'CSM' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['Python', 'SQL', 'R'] },
+      { name: 'Technologies', skills: ['Power BI', 'Tableau', 'Pandas', 'Spark'] },
+    ],
+    platforms: {
+      leetcode: { username: 'divya_nair', score: 1430, problemsSolved: 276, easyProblemsSolved: 128, mediumProblemsSolved: 128, hardProblemsSolved: 20, rating: 1548, contestsParticipated: 19 },
+      codeforces: { username: 'divya_nair', score: 980, rating: 1352, maxRating: 1380, rank: 'Specialist', contestsParticipated: 22 },
+      codechef: { username: 'divya_nair', score: 1080, rating: 1510, maxRating: 1510, rank: '3-star', contestsParticipated: 14 },
+    },
+    rankingInfo: { overallRank: 19, departmentRank: 2, percentile: 87.0 },
+  },
+  {
+    name: 'Mohammed Farhan',
+    username: 'farhan.shaikh',
+    email: 'farhan.shaikh@mlrit.ac.in',
+    rollNumber: '21Q61A0507',
+    gender: 'Male',
+    department: 'CSD',
+    section: 'D',
+    graduatingYear: 2025,
+    mobileNumber: '9876543216',
+    about: 'App developer focused on cross-platform mobile apps and real-time features.',
+    linkedinUrl: 'https://linkedin.com/in/farhan-shaikh-dev',
+    interests: ['Mobile Development', 'React Native', 'Firebase', 'WebRTC'],
+    education: [
+      { level: 'School', name: 'Al-Falah School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 87.6, stream: '' },
+      { level: 'Intermediate', name: 'Sri Chaitanya Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 91.0, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.3, stream: 'CSD' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['JavaScript', 'TypeScript', 'Dart'] },
+      { name: 'Technologies', skills: ['React Native', 'Flutter', 'Firebase', 'GraphQL'] },
+    ],
+    platforms: {
+      leetcode: { username: 'farhan_sk', score: 1310, problemsSolved: 248, easyProblemsSolved: 118, mediumProblemsSolved: 115, hardProblemsSolved: 15, rating: 1510, contestsParticipated: 17 },
+      codeforces: { username: 'farhan_sk', score: 740, rating: 1241, maxRating: 1260, rank: 'Specialist', contestsParticipated: 15 },
+      codechef: { username: 'farhan_sk', score: 920, rating: 1385, maxRating: 1385, rank: '3-star', contestsParticipated: 10 },
+    },
+    rankingInfo: { overallRank: 24, departmentRank: 5, percentile: 84.1 },
+  },
+  {
+    name: 'Ananya Sharma',
+    username: 'ananya.sharma',
+    email: 'ananya.sharma@mlrit.ac.in',
+    rollNumber: '21Q61A0508',
+    gender: 'Female',
+    department: 'CSIT',
+    section: 'E',
+    graduatingYear: 2025,
+    mobileNumber: '9876543217',
+    about: 'Security researcher interested in ethical hacking and application hardening.',
+    linkedinUrl: 'https://linkedin.com/in/ananya-sharma-sec',
+    interests: ['Cybersecurity', 'Penetration Testing', 'CTF', 'Network Security'],
+    education: [
+      { level: 'School', name: 'Oakridge International School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 93.6, stream: '' },
+      { level: 'Intermediate', name: 'Narayana Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 94.4, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.8, stream: 'CSIT' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['Python', 'Bash', 'C'] },
+      { name: 'Technologies', skills: ['Burp Suite', 'Wireshark', 'Metasploit', 'Linux'] },
+    ],
+    platforms: {
+      leetcode: { username: 'ananya_sh', score: 1640, problemsSolved: 310, easyProblemsSolved: 140, mediumProblemsSolved: 148, hardProblemsSolved: 22, rating: 1601, contestsParticipated: 21 },
+      codeforces: { username: 'ananya_sh', score: 1120, rating: 1402, maxRating: 1430, rank: 'Specialist', contestsParticipated: 24 },
+      codechef: { username: 'ananya_sh', score: 1150, rating: 1545, maxRating: 1545, rank: '3-star', contestsParticipated: 16 },
+    },
+    rankingInfo: { overallRank: 16, departmentRank: 1, percentile: 89.4 },
+  },
+  {
+    name: 'Suresh Patel',
+    username: 'suresh.patel',
+    email: 'suresh.patel@mlrit.ac.in',
+    rollNumber: '21Q61A0509',
+    gender: 'Male',
+    department: 'MECH',
+    section: 'F',
+    graduatingYear: 2025,
+    mobileNumber: '9876543218',
+    about: 'Mechanical engineer who crossed into programming. Interested in simulation software and CAD automation.',
+    linkedinUrl: 'https://linkedin.com/in/suresh-patel-mech',
+    interests: ['CAD Automation', 'Simulation', 'Python Scripting', 'FEA'],
+    education: [
+      { level: 'School', name: 'Gitanjali School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 83.4, stream: '' },
+      { level: 'Intermediate', name: 'Vignan Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 88.8, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 7.9, stream: 'MECH' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['Python', 'MATLAB'] },
+      { name: 'Technologies', skills: ['SolidWorks', 'ANSYS', 'AutoCAD', 'OpenFOAM'] },
+    ],
+    platforms: {
+      leetcode: { username: 'suresh_pat', score: 680, problemsSolved: 132, easyProblemsSolved: 82, mediumProblemsSolved: 44, hardProblemsSolved: 6, rating: 1298, contestsParticipated: 8 },
+      codeforces: { username: 'suresh_pat', score: 420, rating: 1104, maxRating: 1120, rank: 'Pupil', contestsParticipated: 10 },
+      codechef: { username: 'suresh_pat', score: 580, rating: 1230, maxRating: 1230, rank: '2-star', contestsParticipated: 6 },
+    },
+    rankingInfo: { overallRank: 52, departmentRank: 7, percentile: 65.1 },
+  },
+  {
+    name: 'Lakshmi Prasanna',
+    username: 'lakshmi.prasanna',
+    email: 'lakshmi.prasanna@mlrit.ac.in',
+    rollNumber: '21Q61A0510',
+    gender: 'Female',
+    department: 'IT',
+    section: 'G',
+    graduatingYear: 2025,
+    mobileNumber: '9876543219',
+    about: 'Web developer and open-source contributor. Currently learning about WebAssembly and edge computing.',
+    linkedinUrl: 'https://linkedin.com/in/lakshmi-prasanna-it',
+    interests: ['Web Development', 'Open Source', 'WebAssembly', 'Edge Computing'],
+    education: [
+      { level: 'School', name: 'The Hyderabad Public School', startDate: '2015-06', endDate: '2019-04', scoreType: 'Percentage', score: 91.0, stream: '' },
+      { level: 'Intermediate', name: 'Sri Chaitanya Junior College', startDate: '2019-06', endDate: '2021-04', scoreType: 'Percentage', score: 94.8, stream: 'MPC' },
+      { level: 'Engineering', name: 'MLRIT', startDate: '2021-08', endDate: '2025-05', scoreType: 'CGPA', score: 8.6, stream: 'IT' },
+    ],
+    skills: [
+      { name: 'Languages', skills: ['JavaScript', 'TypeScript', 'Rust', 'HTML', 'CSS'] },
+      { name: 'Technologies', skills: ['Next.js', 'Tailwind CSS', 'Supabase', 'Cloudflare Workers'] },
+    ],
+    platforms: {
+      leetcode: { username: 'lakshmi_pr', score: 1560, problemsSolved: 299, easyProblemsSolved: 134, mediumProblemsSolved: 142, hardProblemsSolved: 23, rating: 1584, contestsParticipated: 20 },
+      codeforces: { username: 'lakshmi_pr', score: 1050, rating: 1368, maxRating: 1395, rank: 'Specialist', contestsParticipated: 21 },
+      codechef: { username: 'lakshmi_pr', score: 1100, rating: 1520, maxRating: 1520, rank: '3-star', contestsParticipated: 13 },
+    },
+    rankingInfo: { overallRank: 21, departmentRank: 4, percentile: 85.9 },
+  },
 ];
 
-function tiersFor(count) {
-  const list = [];
-  for (const [tier, share, range] of TIERS) {
-    for (let i = 0; i < Math.round((count * share) / 100); i++) list.push({ tier, range });
-  }
-  while (list.length < count) list.push({ tier: "average", range: [0.3, 0.6] });
-  return shuffle(list).slice(0, count);
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function totalScore(platforms) {
+  return Object.values(platforms).reduce((sum, p) => sum + (p.score || 0), 0);
 }
 
-const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
-const pad = (n, width = 3) => String(n).padStart(width, "0");
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
 
-const CF_RANKS = [[2400, "international grandmaster"], [2100, "master"], [1900, "candidate master"], [1600, "expert"], [1400, "specialist"], [1200, "pupil"], [0, "newbie"]];
-const cfRank = (rating) => (rating > 0 ? CF_RANKS.find(([min]) => rating >= min)[1] : "unrated");
+// ── Main ──────────────────────────────────────────────────────────────────────
 
-function build(count, years, endKey) {
-  const startKey = addDays(endKey, -HISTORY_DAYS);
-  const days = listDayKeys(startKey, endKey);
-  const lastIndex = days.length - 1;
+async function run() {
+  if (!process.env.MONGODB_URI) {
+    console.error('MONGODB_URI is not set in .env');
+    process.exit(1);
+  }
+  if (!DRY) await mongoose.connect(process.env.MONGODB_URI);
 
-  const people = [];
-  const nameSet = new Set();
-  const tiers = tiersFor(count);
-  const failing = new Set(shuffle([...Array(count).keys()]).slice(0, 8));
+  let inserted = 0;
+  let skipped = 0;
 
-  for (let i = 0; i < count; i++) {
-    const female = chance(0.5);
-    let first;
-    let last;
-    let full;
-    do {
-      first = pick(female ? FEMALE : MALE);
-      last = pick(SURNAMES);
-      full = `${first} ${last}`;
-    } while (nameSet.has(full));
-    nameSet.add(full);
+  for (const student of STUDENTS) {
+    const { platforms, rankingInfo, ...userFields } = student;
 
-    const department = DEPARTMENTS[i % DEPARTMENTS.length];
-    const year = years[(i + Math.floor(i / DEPARTMENTS.length)) % years.length];
-    const ability = between(...tiers[i].range);
-    const yearFactor = YEAR_FACTOR[year.academicYear] ?? 1;
-    const n = i + 1;
-    const handle = `${slug(first)}${slug(last)}${pad(n, 2)}`;
-
-    // Which platforms the student linked, and when (a day of the history).
-    const linked = {};
-    const linkDay = {};
-    const wants = { leetcode: 0.55 + ability * 0.4, github: 0.5 + ability * 0.4, hackerrank: 0.25 + ability * 0.4, codeforces: 0.1 + ability * 0.55, codechef: 0.1 + ability * 0.5 };
-    for (const [platform, p] of Object.entries(wants)) {
-      if (!chance(p)) continue;
-      linked[platform] = platform === "github" ? handle : platform === "leetcode" ? `${handle}` : `${handle}_${platform.slice(0, 2)}`;
-      linkDay[platform] = int(0, Math.round(lastIndex * 0.7));
-    }
-    // Everyone has one external platform at least except a few new students.
-    if (Object.keys(linked).length === 0 && !chance(0.15)) {
-      linked.leetcode = handle;
-      linkDay.leetcode = int(0, Math.round(lastIndex * 0.7));
+    if (!DRY) {
+      const existing = await User.findOne({ $or: [{ email: userFields.email }, { rollNumber: userFields.rollNumber }] });
+      if (existing) {
+        console.log(`  skip  ${userFields.email} (already exists)`);
+        skipped++;
+        continue;
+      }
     }
 
-    const email = `sample.${pad(n)}@mlrit.ac.in`;
-    const sim = simulateStudent({ ability, yearFactor, linked, linkDay, days });
-    const user = {
-      _id: new mongoose.Types.ObjectId(),
-      name: full,
-      email,
-      rollNumber: `SMP${String(year.graduationYear).slice(2)}${department}${pad(n)}`,
-      gender: female ? "Female" : "Male",
-      department,
-      section: pick(SECTIONS),
-      graduatingYear: year.graduationYear,
-      userType: "user",
-      signupIntent: "student",
+    if (DRY) {
+      console.log(`  would insert  ${userFields.name} <${userFields.email}>`);
+      const total = totalScore(platforms);
+      console.log(`    platforms: ${Object.keys(platforms).join(', ')}  |  total score: ${total}`);
+      continue;
+    }
+
+    const user = await User.create({
+      ...userFields,
+      userType: 'user',
       newUser: false,
       profileCompleted: true,
-      skills: [{ name: "Skills", skills: shuffle(SKILLS).slice(0, int(3, 6)) }],
-      interests: shuffle(INTERESTS).slice(0, int(1, 3)),
-      about: `Sample student (${tiers[i].tier}).`,
-      createdAt: new Date(`${days[0]}T06:00:00Z`),
-    };
-    people.push({ user, linked, sim, ability, tier: tiers[i].tier, failing: failing.has(i), email });
-  }
-  return { days, people };
-}
+      signupIntent: 'student',
+      rankingInfo: {
+        ...rankingInfo,
+        lastRankUpdate: new Date(),
+        rankChange: 0,
+        departmentRankChange: 0,
+        totalUsers: 100,
+        departmentUsers: 20,
+      },
+      lastActive: new Date(),
+    });
 
-function profilesOf(person, endKey) {
-  const { user, linked, sim } = person;
-  const synced = new Date(`${endKey}T00:10:00+05:30`);
-  const base = (platform, username, extra) => {
-    const stale = person.failing && platform === Object.keys(linked)[0];
-    const lastUpdated = stale ? new Date(synced.getTime() - int(3, 9) * 86400000) : new Date(synced.getTime() - int(0, 40) * 60000);
-    return {
+    // Platform profiles (leetcode, codeforces, codechef)
+    const platformDocs = Object.entries(platforms).map(([platform, stats]) => ({
       userId: user._id,
       platform,
-      username,
-      lastUpdated,
-      lastUpdateAttempt: synced,
-      lastUpdateStatus: stale ? "error" : "success",
-      lastUpdateError: stale ? "The platform did not answer in time." : null,
-      lastErrorType: stale ? "timeout" : null,
-      lastErrorAt: stale ? synced : null,
-      consecutiveFailures: stale ? int(1, 3) : 0,
-      updateAttempts: int(20, 180),
-      lastSyncSource: "cron",
-      ...extra,
-    };
-  };
+      username: stats.username,
+      score: stats.score || 0,
+      problemsSolved: stats.problemsSolved || 0,
+      easyProblemsSolved: stats.easyProblemsSolved || 0,
+      mediumProblemsSolved: stats.mediumProblemsSolved || 0,
+      hardProblemsSolved: stats.hardProblemsSolved || 0,
+      rating: stats.rating || 0,
+      maxRating: stats.maxRating || stats.rating || 0,
+      rank: stats.rank || 'unrated',
+      contestsParticipated: stats.contestsParticipated || 0,
+      syncStatus: 'success',
+      lastUpdated: new Date(),
+    }));
 
-  const out = [];
-  for (const platform of Object.keys(CONTEST_PLATFORMS)) {
-    const s = sim.rated[platform];
-    if (!s) continue;
-    out.push(
-      base(platform, linked[platform], {
-        score: CONTEST_PLATFORMS[platform].score({ solved: s.solved, rating: s.rating, contests: s.contests }),
-        problemsSolved: s.solved,
-        easyProblemsSolved: s.easy,
-        mediumProblemsSolved: s.medium,
-        hardProblemsSolved: s.hard,
-        rating: s.rating,
-        maxRating: s.maxRating,
-        contestsParticipated: s.contests,
-        rank: platform === "codeforces" ? cfRank(s.rating) : "unrated",
-        contestBadge: platform === "leetcode" && s.rating >= 1850 ? "Knight" : "",
-      })
-    );
+    // scopecodestats (internal platform, no username needed → use roll number as placeholder)
+    platformDocs.push({
+      userId: user._id,
+      platform: 'scopecodestats',
+      username: user.rollNumber,
+      score: 0,
+      problemsSolved: 0,
+      totalCohortScore: 0,
+      lifetimeScore: 0,
+      lifetimeProblems: 0,
+      syncStatus: 'success',
+      lastUpdated: new Date(),
+    });
+
+    await Profile.insertMany(platformDocs);
+
+    // Score history entry for today
+    const scores = {};
+    Object.entries(platforms).forEach(([platform, stats]) => { scores[platform] = stats.score || 0; });
+    scores.scopecodestats = 0;
+
+    await ScoreHistory.create({
+      userId: user._id,
+      dateKey: today(),
+      department: user.department,
+      totalScore: totalScore(platforms),
+      scores,
+    });
+
+    console.log(`  created  ${user.name} <${user.email}>`);
+    inserted++;
   }
-  if (sim.hackerrank) {
-    out.push(base("hackerrank", linked.hackerrank, { score: scoreHackerRank(sim.hackerrank), problemsSolved: sim.hackerrank.solved, badges: int(0, 8), certificates: int(0, 4) }));
+
+  if (!DRY) {
+    console.log(`\nDone. Inserted ${inserted}, skipped ${skipped} (already existed).`);
+    await mongoose.disconnect();
   }
-  if (sim.github) {
-    const g = sim.github;
-    out.push(
-      base("github", linked.github, {
-        score: scoreGitHub(g),
-        details: {
-          publicRepos: g.repos,
-          totalCommits: g.commits,
-          followers: g.followers,
-          following: g.following,
-          starsReceived: g.stars,
-          contributionsLastYear: Math.round(g.commits * between(0.45, 0.8)),
-        },
-      })
-    );
-  }
-  const c = sim.codestats;
-  out.push({
-    userId: user._id,
-    platform: "scopecodestats",
-    username: user.email,
-    score: c.cohortScore,
-    problemsSolved: c.cohortProblems,
-    totalCohortScore: c.cohortScore,
-    lifetimeScore: c.cohortScore,
-    totalCohortProblemsSolved: c.cohortProblems,
-    lifetimeProblems: c.cohortProblems,
-    totalCohortsCompleted: Math.floor(c.cohortScore / 400),
-    totalPracticeArenaContests: c.practice,
-    lastUpdated: synced,
-    lastUpdateAttempt: synced,
-    lastUpdateStatus: "success",
-    lastSyncSource: "cron",
-  });
-  return out;
 }
 
-// ─── Database ───────────────────────────────────────────────────────────────
-
-async function findSampleUsers() {
-  return User.find({ email: EMAIL_PATTERN, rollNumber: ROLL_PATTERN }).select("_id").lean();
-}
-
-async function removeSamples() {
-  const ids = (await findSampleUsers()).map((u) => u._id);
-  if (!ids.length) return { users: 0, profiles: 0, snapshots: 0, scores: 0 };
-  const [snapshots, scores, profiles] = await Promise.all([
-    PlatformSnapshot.deleteMany({ userId: { $in: ids } }),
-    ScoreHistory.deleteMany({ userId: { $in: ids } }),
-    Profile.deleteMany({ userId: { $in: ids } }),
-  ]);
-  const users = await User.deleteMany({ _id: { $in: ids } });
-  return { users: users.deletedCount, profiles: profiles.deletedCount, snapshots: snapshots.deletedCount, scores: scores.deletedCount };
-}
-
-async function insertInChunks(model, rows, size = 1000) {
-  for (let i = 0; i < rows.length; i += size) await model.insertMany(rows.slice(i, i + size), { ordered: true });
-}
-
-async function seed(count) {
-  const config = await AcademicYearConfig.getConfig();
-  const years = config.yearMappings
-    .filter((m) => m.academicYear !== "Graduated" && YEAR_FACTOR[m.academicYear] !== undefined)
-    .sort((a, b) => YEAR_FACTOR[a.academicYear] - YEAR_FACTOR[b.academicYear]);
-  if (!years.length) throw new Error("The academic year config has no current years (all are Graduated).");
-  const withinSchema = years.filter((y) => y.graduationYear >= 2024 && y.graduationYear <= 2030);
-
-  const endKey = dayKeyOf(new Date(), "Asia/Kolkata");
-  const { people } = build(count, withinSchema, endKey);
-
-  const users = people.map((p) => p.user);
-  const profiles = people.flatMap((p) => profilesOf(p, endKey));
-  const snapshots = people.flatMap((p) => p.sim.snapshots.map((s) => ({ userId: p.user._id, ...s })));
-  const scores = people.flatMap((p) =>
-    p.sim.scoreRows.map((r) => ({ userId: p.user._id, department: p.user.department, ...r }))
-  );
-
-  try {
-    await insertInChunks(User, users);
-    await insertInChunks(Profile, profiles);
-    await insertInChunks(PlatformSnapshot, snapshots);
-    await insertInChunks(ScoreHistory, scores);
-    // The 7-day consistency index and score change, from the history just written.
-    await updateWeeklyActivity(users.map((u) => u._id), endKey);
-  } catch (error) {
-    console.error("Insert failed, removing what was added:", error.message);
-    await removeSamples();
-    throw error;
-  }
-
-  const count2 = (list, key) => list.reduce((acc, item) => ((acc[item[key]] = (acc[item[key]] || 0) + 1), acc), {});
-  return {
-    users: users.length,
-    profiles: profiles.length,
-    snapshots: snapshots.length,
-    scores: scores.length,
-    byDepartment: count2(users, "department"),
-    byGraduatingYear: count2(users, "graduatingYear"),
-    byPlatform: count2(profiles, "platform"),
-    range: `${addDays(endKey, -HISTORY_DAYS)} to ${endKey}`,
-  };
-}
-
-async function main() {
-  const args = process.argv.slice(2);
-  const remove = args.includes("--remove");
-  const countArg = args.find((a) => a.startsWith("--count="));
-  const count = countArg ? Number(countArg.split("=")[1]) : 100;
-  if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("--count must be between 1 and 500");
-  if (process.env.NODE_ENV === "production" && !args.includes("--force")) {
-    throw new Error("NODE_ENV is production. Sample data is for development; pass --force to continue.");
-  }
-
-  await connectDB();
-  console.log(`Database: ${mongoose.connection.name} on ${mongoose.connection.host}`);
-
-  // Index builds must be finished before inserting (the unique indexes guard duplicates).
-  await Promise.all([User.init(), Profile.init(), PlatformSnapshot.init(), ScoreHistory.init()]);
-
-  if (remove) {
-    console.log("Removed:", await removeSamples());
-    return;
-  }
-
-  const existing = (await findSampleUsers()).length;
-  if (existing > 0) {
-    throw new Error(`${existing} sample students already exist. Run with --remove first.`);
-  }
-  console.log("Added:", JSON.stringify(await seed(count), null, 2));
-}
-
-main()
-  .then(() => mongoose.disconnect())
-  .then(() => process.exit(0))
-  .catch(async (error) => {
-    console.error("Failed:", error.message);
-    await mongoose.disconnect().catch(() => {});
-    process.exit(1);
-  });
+run().catch((err) => {
+  console.error('Seed failed:', err.message);
+  process.exit(1);
+});

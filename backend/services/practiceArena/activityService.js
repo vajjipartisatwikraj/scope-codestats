@@ -1,9 +1,13 @@
 /**
- * What the practice arena says about how people are doing, worked out from the submissions:
+ * What the practice arena (and SQLStudio, which has the same screens) says about how people are doing,
+ * worked out from the submissions:
  *
  *   frequencyOf()          for each problem, how many students attempted it and how many solved it, and how
  *                          many submissions it has and how many were accepted (its acceptance rate)
  *   activityOf(user, month)  a student's days on the calendar, and their streak
+ *
+ * Both take the model of the submissions as a last argument (the practice arena's PASubmission by default;
+ * SQLStudio passes its own). A model needs `user`, `questionId`, `status` and `byStaff`.
  *
  * A "student" here is anyone who is not an admin or a teacher (a submission records that in `byStaff`).
  * Days are Indian dates (the platform works in IST), whatever the server's own time zone is.
@@ -17,16 +21,17 @@ const FREQUENCY_TTL_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-let frequency = null; // { at, byProblem: Map(questionId -> { attempted, solved }) }
+const frequencyCache = new Map(); // model -> { at, byProblem: Map(questionId -> { attempted, solved }) }
 
 /**
  * { attempted, solved, submissions, accepted } of every problem that has a submission: the number of
  * different students who submitted, and of those who got it accepted; the number of submissions, and
  * of those the accepted ones. Kept for a minute, since it reads every submission.
  */
-async function frequencyOf() {
-  if (frequency && Date.now() - frequency.at < FREQUENCY_TTL_MS) return frequency.byProblem;
-  const rows = await PASubmission.aggregate([
+async function frequencyOf(Model = PASubmission) {
+  const cached = frequencyCache.get(Model);
+  if (cached && Date.now() - cached.at < FREQUENCY_TTL_MS) return cached.byProblem;
+  const rows = await Model.aggregate([
     { $match: { byStaff: { $ne: true } } },
     {
       $group: {
@@ -46,7 +51,7 @@ async function frequencyOf() {
     },
   ]);
   const byProblem = new Map(rows.map((row) => [row._id, { attempted: row.attempted, solved: row.solved, submissions: row.submissions, accepted: row.accepted }]));
-  frequency = { at: Date.now(), byProblem };
+  frequencyCache.set(Model, { at: Date.now(), byProblem });
   return byProblem;
 }
 
@@ -79,12 +84,12 @@ function streaksOf(solvedDays, today) {
  *   `days` are the days of that month with a submission; `solved` is how many were accepted. A day counts
  *   toward the streak when something was solved on it.
  */
-async function activityOf(user, month) {
+async function activityOf(user, month, Model = PASubmission) {
   const today = istDate();
   const wanted = month || today.slice(0, 7);
   if (!MONTH.test(wanted)) throw new ServiceError(400, "The month must look like 2026-11.", { code: "BAD_MONTH" });
 
-  const days = await PASubmission.aggregate([
+  const days = await Model.aggregate([
     { $match: { user: new mongoose.Types.ObjectId(String(user.id)) } },
     {
       $group: {

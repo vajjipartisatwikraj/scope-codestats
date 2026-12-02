@@ -20,7 +20,7 @@ const NAVBAR_HEIGHT = 64;
  *   crumbs        optional path above the heading, instead of a back button, on a screen opened from a
  *                 list: [{ label, to }] with the last one (the current page) having no `to`. It reads
  *                 "/ User groups / Virtusa list": every step before the last is a link.
- *   title         the h1
+ *   title         the h1 (leave it out for a screen that has only its crumbs at the top and names itself another way)
  *   count         optional text beside the title ("13 cohorts")
  *   description   the tagline (hidden below 600px to give the list the height)
  *   actions       the primary action; a Button
@@ -67,7 +67,7 @@ export function AdminTop({ crumbs, title, count, description, actions, search, f
             </ol>
           </nav>
         ) : null}
-        <PageHeader title={title} count={count} description={description} actions={actions} />
+        {title ? <PageHeader title={title} count={count} description={description} actions={actions} /> : null}
         {intro ? <div className="ui-admintop__intro">{intro}</div> : null}
         {hasControls ? (
           <div className="ui-admintop__bar" role="search" aria-label={label}>

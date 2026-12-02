@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../../../contexts/AuthContext';
-import { runSqlQuery, submitSqlQuery, toSqlErrorMessage } from '../../../../../services/sqlQuestionApi';
+import { toSqlErrorMessage } from '../../../../../services/sqlQuestionApi';
 import { startingCode } from '../model/languages';
 import { interpretExecution } from '../model/results';
 
@@ -195,7 +195,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
     setSqlBusy('RUN');
     setSqlResult(null);
     try {
-      setSqlResult(await runSqlQuery(ids.cohortId, ids.moduleId, ids.questionId, code));
+      setSqlResult(await api.runSql(ids, code));
     } catch (error) {
       if (!showLimit(error)) setSqlResult({ mode: 'RUN', status: 'ERROR', error: toSqlErrorMessage(error, 'Failed to run the query'), passed: 0, total: 0 });
     } finally {
@@ -212,7 +212,7 @@ export default function useCodeRunner({ source, ids, problem, editorRef }) {
     setSqlBusy('SUBMIT');
     setSqlResult(null);
     try {
-      const response = await submitSqlQuery(ids.cohortId, ids.moduleId, ids.questionId, code);
+      const response = await api.submitSql(ids, code);
       const saved = response.submission || {};
       const judged = saved.sqlResult || {};
       const summary = response.summary || {};

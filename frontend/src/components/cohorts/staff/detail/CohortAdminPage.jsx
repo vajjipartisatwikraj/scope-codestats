@@ -149,6 +149,11 @@ export default function CohortAdminPage() {
     setQuestionSheet({ module: selected, question: full, form });
   };
 
+  const importFromStudio = async (problemId) => {
+    const ok = await actions.importSqlStudioQuestion(problemId, questionSheet.module);
+    if (ok) setQuestionSheet(null);
+    return ok;
+  };
   const saveQuestion = async (data) => {
     const ok = await actions.saveQuestion(data, questionSheet.module, questionSheet.question);
     if (ok) setQuestionSheet(null);
@@ -255,7 +260,7 @@ export default function CohortAdminPage() {
 
       {moduleDrawer ? <ModuleDrawer key={moduleDrawer.nonce} module={moduleDrawer.module} order={modules.length} saving={savingModule} onClose={() => setModuleDrawer(null)} onSave={saveModule} /> : null}
 
-      <QuestionSheet state={questionSheet} saving={actions.busy} cohortId={id} onClose={() => setQuestionSheet(null)} onSave={saveQuestion} onBulkUpload={uploadFromForm} />
+      <QuestionSheet state={questionSheet} saving={actions.busy} cohortId={id} onClose={() => setQuestionSheet(null)} onSave={saveQuestion} onBulkUpload={uploadFromForm} onSqlImport={importFromStudio} />
       <BulkUploadSheet module={uploadModule} uploading={actions.busy} onClose={() => setUploadModule(null)} onUpload={upload} />
 
       {importDrawer ? <ImportDrawer key={importDrawer.nonce} cohortId={id} module={importDrawer.module} imports={imports} initialView={importDrawer.view} onClose={() => setImportDrawer(null)} /> : null}

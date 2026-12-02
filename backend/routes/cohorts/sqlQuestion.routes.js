@@ -32,6 +32,13 @@ router.post(
   sqlQuestionController.publishSqlQuestion,
 );
 
+// Add a question of SQLStudio to the module (nothing is published again)
+router.post(
+  "/:cohortId/modules/:moduleId/sql-questions/import",
+  [auth, adminAuth],
+  sqlQuestionController.importSqlQuestion,
+);
+
 // ─── Solving (students) ──────────────────────────────────────────────────────
 
 // Schema, starting query and visible test cases for the solving screen

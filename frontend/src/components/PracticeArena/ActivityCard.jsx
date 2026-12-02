@@ -8,9 +8,12 @@ import useActivity from './useActivity';
  * The person's streak and their month on a calendar. A filled day is a day they solved a problem on, a
  * ring a day they submitted but did not solve; the streak is the run of days with something solved,
  * ending today or yesterday. The calendar moves month by month, never past this one.
+ *
+ *   api     the client that has `activity(month)` (the practice arena's by default)
+ *   label   the accessible name of the calendar
  */
-export default function ActivityCard() {
-  const { data, loading, error, month, setMonth } = useActivity();
+export default function ActivityCard({ api, label = 'Practice calendar' }) {
+  const { data, loading, error, month, setMonth } = useActivity(api);
 
   const marks = useMemo(() => {
     const result = {};
@@ -54,7 +57,7 @@ export default function ActivityCard() {
           </p>
         </div>
         <div aria-busy={loading ? 'true' : undefined} className="pa-calendar" data-loading={loading ? 'true' : 'false'}>
-          <MonthCalendar label="Practice calendar" month={data.month} today={data.today} marks={marks} onMonthChange={setMonth} />
+          <MonthCalendar label={label} month={data.month} today={data.today} marks={marks} onMonthChange={setMonth} />
         </div>
         <ul className="pa-legend" aria-label="What the marks mean">
           <li>

@@ -45,6 +45,7 @@ const QuestionForm = ({
   onBulkUpload,
   bulkUploading = false,
   libraryImport = true,
+  onSqlImport,
 }) => {
   // Main state
   const [activeTab, setActiveTab] = useState(0);
@@ -974,6 +975,7 @@ const QuestionForm = ({
             generated={sqlGenerated}
             validation={sqlValidation}
             engineError={sqlEngineError}
+            onImportFromStudio={!isEdit ? onSqlImport : undefined}
           />
         ) : formData.type === "mcq" ? (
           <MCQOptionsTab

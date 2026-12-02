@@ -345,6 +345,10 @@ These have sensible defaults. Add them only when you need to change one:
 - The file is read once at start-up. After any change run `pm2 restart codestats-api`.
 - Keep `.env` out of git. It is already ignored; do not force-add it.
 
+### SQLStudio
+SQLStudio (`/sql-studio` for students, `/admin/sql-studio` for admins) is the catalogue of SQL questions. It needs nothing beyond the SQL judge settings above: its questions live in the bucket's `sql-questions/` folder (the catalogue is `sql-questions/studio/index.json`) and its submissions in MongoDB. After the first deploy, `npm run sql:seed-studio` in `backend/` publishes five sample questions (it calls the Lambda function, so `SQL_EXECUTOR_FUNCTION` must work). It can be run again safely: questions already there are left alone.
+
+
 ## 10. Google OAuth
 
 Open https://console.cloud.google.com/ and go to APIs & Services → Credentials → your OAuth 2.0 Client ID.

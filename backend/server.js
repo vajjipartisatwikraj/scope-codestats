@@ -77,6 +77,7 @@ const { initializeCronJobs } = require("./cron-jobs");
 const webPushUtil = require("./utils/webPushUtil");
 const cohortsRoutes = require("./routes/cohorts");
 const practiceArenaRoutes = require("./routes/practiceArena");
+const sqlStudioRoutes = require("./routes/sqlStudio");
 const compilerRoutes = require("./routes/compiler");
 const contactRoutes = require("./routes/contact");
 const jwt = require("jsonwebtoken");
@@ -388,6 +389,7 @@ app.use("/api/admin/analytics", require("./routes/adminAnalytics")); // admin: s
 app.use("/api/admin/monitoring", require("./routes/monitoring")); // admin: API traffic and database size
 app.use("/api/speech-tests", require("./routes/speechTests"));
 app.use("/api/practice-arena", practiceArenaRoutes);
+app.use("/api/sql-studio", sqlStudioRoutes);
 app.use("/api/compiler", compilerRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/dashboard", require("./routes/heatmap")); // activity heatmap

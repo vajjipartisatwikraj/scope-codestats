@@ -64,6 +64,15 @@ export const publishSqlQuestion = async (cohortId, moduleId, payload, { preview 
   return data;
 };
 
+/** Import from SQLStudio: adds a question of SQLStudio to the module. Nothing is published again. */
+export const importSqlQuestion = async (cohortId, moduleId, { problemId, version } = {}) => {
+  const { data } = await axios.post(
+    `${moduleBase(cohortId, moduleId)}/sql-questions/import`,
+    { problemId, ...(version ? { version } : {}) },
+    authHeaders()
+  );
+  return data;
+};
 // ─────────────────────────────── user ────────────────────────────────
 
 /** Schema, starting query and visible testcases for the solving screen. */
@@ -103,6 +112,7 @@ export default {
   generateSqlOutputs,
   validateSqlTestcases,
   publishSqlQuestion,
+  importSqlQuestion,
   fetchSqlQuestionContext,
   runSqlQuery,
   submitSqlQuery,

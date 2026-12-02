@@ -7,6 +7,7 @@ import { ChalkboardTeacherIcon } from '@phosphor-icons/react/dist/csr/Chalkboard
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar';
 import { ChatsIcon } from '@phosphor-icons/react/dist/csr/Chats';
 import { CodeIcon } from '@phosphor-icons/react/dist/csr/Code';
+import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database';
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/csr/EnvelopeSimple';
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText';
 import { HandshakeIcon } from '@phosphor-icons/react/dist/csr/Handshake';
@@ -86,6 +87,14 @@ const GROUPS = [
         label: 'Practice arena',
         icon: TargetIcon,
         path: (user) => getResourcePath(user, 'practice-arena'),
+        visible: (user) => !isTeacherUser(user),
+      },
+      {
+        id: 'sql-studio',
+        adminGroup: 'manage', // admins have no Practice or Grow: this item sits under manage for them
+        label: 'SQLStudio',
+        icon: DatabaseIcon,
+        path: (user) => getResourcePath(user, 'sql-studio'),
         visible: (user) => !isTeacherUser(user),
       },
       {

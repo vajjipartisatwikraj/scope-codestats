@@ -30,14 +30,15 @@ import StorageIcon from "@mui/icons-material/Storage";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import { makeSqlTestcase } from "./constants";
+import SqlStudioImport from "./SqlStudioImport";
 
 /**
  * SQL question authoring.
  *
- * SQL questions are graded by the external SQLJudge engine, which stores the
- * seed data and expected output in its own private bucket. This tab therefore
+ * SQL questions are graded by the SQL judge, which keeps the seed data and
+ * expected output in its own private folder of the bucket. This tab therefore
  * captures the schema, the reference solution and one seed per testcase, and
- * the engine derives the expected rows.
+ * the judge derives the expected rows.
  *
  * Two staged actions come before publishing:
  *   Generate Outputs  - execute the solution against every seed, show results
@@ -57,6 +58,7 @@ const SqlQuestionTab = ({
   generated = null,
   validation = null,
   engineError = null,
+  onImportFromStudio,
 }) => {
   const theme = useTheme();
   // Derive the mode from the active theme so the tab is correct even when it is
@@ -215,11 +217,16 @@ const SqlQuestionTab = ({
 
   return (
     <Box>
+      {onImportFromStudio && (
+        <Box sx={{ mb: 3 }}>
+          <SqlStudioImport onImport={onImportFromStudio} />
+        </Box>
+      )}
       <Alert severity="info" sx={{ mb: 3 }}>
         <AlertTitle>How SQL questions are stored</AlertTitle>
-        Seed data and expected output are held by the SQL execution engine, not in
-        this database. Generate the outputs first, review them, then submit to
-        publish the question.
+        Seed data and expected output are held in the SQL judge's folder of the
+        storage bucket, not in this database. Generate the outputs first, review
+        them, then submit to publish the question.
       </Alert>
 
       {engineError && (

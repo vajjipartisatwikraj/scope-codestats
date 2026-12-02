@@ -1,15 +1,16 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass';
 import { FunnelXIcon } from '@phosphor-icons/react/dist/csr/FunnelX';
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal';
 import { TargetIcon } from '@phosphor-icons/react/dist/csr/Target';
 import { useAuth } from '../../contexts/AuthContext';
-import { AdminTop, Button, EmptyState, Notice, Page, Pagination, SearchField, SelectField, SkeletonRows, formatNumber, pluralize } from '../ui';
-import { PillTabs } from '../custom-components';
+import { AdminTop, Button, Chip, EmptyState, Notice, Page, Pagination, SearchField, SelectField, SkeletonRows, formatNumber, pluralize } from '../ui';
 import ActivityCard from './ActivityCard';
 import ProblemTable, { ProblemColumns } from './ProblemTable';
 import TagChips from './TagChips';
 import { DIFFICULTIES, EMPTY_FILTERS, SORTS, STATUS_FILTERS, describeFilters, filterProblems, hasFilters, mostAttempted, numbered, sortProblems, summarize, tagCounts, topicOptions } from './practiceArenaModel';
+import { practiceArenaConfig } from './catalogueConfig';
 import usePracticeArena from './usePracticeArena';
 import './practiceArena.css';
 
@@ -22,7 +23,7 @@ function joinWords(parts) {
 /**
  * The practice arena (route /practice-arena): every problem in one list, open to solve whenever you
  * like. At the left, kept in place at the top while only the list scrolls: the heading, the tags as
- * chips with their counts, the topics as pills, a toolbar (search, sort, difficulty, status and how
+ * chips with their counts, a toolbar (search, sort, difficulty, status and how
  * many you have solved) and the labels of the list's columns; under them the problems, one line each
  * with its acceptance rate, its difficulty and how often students try it. At the right, kept in view
  * from the top of the page, your streak on a calendar. A row opens the problem screen
@@ -33,11 +34,15 @@ function joinWords(parts) {
  * slots), so the route is in `hasAdminTop` in App.jsx, which makes the shell as tall as the window and
  * leaves out the footer. The list is loaded once (usePracticeArena) and filtered and sorted here;
  * below 1100px the streak moves under the list.
+ *
+ * `config` says which catalogue it shows (catalogueConfig.js): the practice arena by default, and SQLStudio
+ * passes its own, so both look and behave the same.
  */
-export default function PracticeArena() {
+export default function PracticeArena({ config = practiceArenaConfig }) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { problems, loading, error, reload } = usePracticeArena();
+  const { problems, loading, error, reload } = usePracticeArena(config.api);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState('default');
   const [page, setPage] = useState(1);
@@ -45,24 +50,35 @@ export default function PracticeArena() {
 
   const catalogue = useMemo(() => numbered(problems), [problems]);
   const figures = useMemo(() => summarize(catalogue), [catalogue]);
-  const topics = useMemo(() => topicOptions(catalogue), [catalogue]);
   const tags = useMemo(() => tagCounts(catalogue), [catalogue]);
   const most = useMemo(() => mostAttempted(catalogue), [catalogue]);
-  const visible = useMemo(() => sortProblems(filterProblems(catalogue, filters), sort), [catalogue, filters, sort]);
-  const filtersOn = hasFilters(filters);
+  // The topic comes from the address (?topic=<id>, set by Explore by topics) so a link or a reload keeps it
+  const topicId = searchParams.get('topic') || '';
+  const active = useMemo(() => (topicId === filters.category ? filters : { ...filters, category: topicId }), [filters, topicId]);
+  const topicName = useMemo(() => topicOptions(catalogue).find((topic) => topic.value === topicId)?.label || topicId, [catalogue, topicId]);
+  const visible = useMemo(() => sortProblems(filterProblems(catalogue, active), sort), [catalogue, active, sort]);
+  const filtersOn = hasFilters(active);
   const rows = visible.slice((page - 1) * pageSize, page * pageSize);
 
   const setFilter = useCallback((key, value) => {
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
   }, []);
+  const clearTopic = useCallback(() => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('topic');
+      return next;
+    }, { replace: true });
+    setPage(1);
+  }, [setSearchParams]);
   const clearFilters = useCallback(() => {
     setFilters(EMPTY_FILTERS);
-    setPage(1);
-  }, []);
+    clearTopic();
+  }, [clearTopic]);
 
   const showCount = !loading && !error;
-  const count = showCount ? (filtersOn ? `${formatNumber(visible.length)} of ${pluralize(problems.length, 'problem')}` : pluralize(problems.length, 'problem')) : undefined;
+  const count = showCount ? (filtersOn ? `${formatNumber(visible.length)} of ${pluralize(problems.length, config.noun)}` : pluralize(problems.length, config.noun)) : undefined;
   const hasList = !loading && !error && visible.length > 0;
 
   let results;
@@ -72,7 +88,7 @@ export default function PracticeArena() {
     results = (
       <Notice
         tone="danger"
-        title="The problems did not load"
+        title={`The ${config.plural} did not load`}
         action={
           <Button variant="ghost" size="sm" onClick={reload}>
             Retry
@@ -83,13 +99,13 @@ export default function PracticeArena() {
       </Notice>
     );
   } else if (problems.length === 0) {
-    results = <EmptyState icon={<TargetIcon size={28} weight="regular" />} title="No problems yet" text="Problems are added by the admins. Check back soon." />;
+    results = <EmptyState icon={<TargetIcon size={28} weight="regular" />} title={config.emptyTitle} text={config.emptyText} />;
   } else if (visible.length === 0) {
     results = (
       <EmptyState
         icon={<FunnelXIcon size={28} weight="regular" />}
-        title="No problems match"
-        text={`Nothing fits ${joinWords(describeFilters(filters, problems))}. Try a different search or clear the filters.`}
+        title={`No ${config.plural} match`}
+        text={`Nothing fits ${joinWords(describeFilters(active, problems))}. Try a different search or clear the filters.`}
         action={
           <Button variant="primary" onClick={clearFilters}>
             Clear filters
@@ -100,7 +116,7 @@ export default function PracticeArena() {
   } else {
     results = (
       <>
-        <ProblemTable problems={rows} max={most} />
+        <ProblemTable problems={rows} max={most} basePath={config.basePath} caption={`${config.title} ${config.plural}`} label={config.label} />
         <Pagination page={page} pageSize={pageSize} total={visible.length} sizes={[25, 50, 100]} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
       </>
     );
@@ -108,17 +124,17 @@ export default function PracticeArena() {
 
   const controls = !error && !loading;
   return (
-    <Page className="pa">
+    <Page className={config.compact ? 'pa pa--compact' : 'pa'}>
       <div className="pa-layout">
         <div className="pa-main">
           <AdminTop
-            title="Practice arena"
+            title={config.title}
             count={count}
-            description="Pick any problem and solve it whenever you like. Solve one to unlock its hints and editorial."
+            description={config.description}
             actions={
               user?.userType === 'admin' ? (
-                <Button variant="secondary" startIcon={<SlidersHorizontalIcon size={18} weight="regular" aria-hidden="true" />} onClick={() => navigate('/admin/practice-arena')}>
-                  Manage problems
+                <Button variant="secondary" startIcon={<SlidersHorizontalIcon size={18} weight="regular" aria-hidden="true" />} onClick={() => navigate(config.managePath)}>
+                  {config.manageLabel}
                 </Button>
               ) : null
             }
@@ -126,21 +142,10 @@ export default function PracticeArena() {
               controls ? (
                 <>
                   <TagChips tags={tags} value={filters.tag} onChange={(tag) => setFilter('tag', tag)} />
-                  {topics.length > 0 ? (
-                    <div className="pa-topics">
-                      <PillTabs
-                        role="radiogroup"
-                        label="Topic"
-                        items={[{ key: 'all', label: 'All topics' }, ...topics.map((topic) => ({ key: topic.value, label: topic.label }))]}
-                        value={filters.category || 'all'}
-                        onChange={(key) => setFilter('category', key === 'all' ? '' : key)}
-                      />
-                    </div>
-                  ) : null}
                 </>
               ) : null
             }
-            search={controls ? <SearchField value={filters.search} onChange={(value) => setFilter('search', value)} placeholder="Search problems" label="Search problems by title, topic or tag" /> : null}
+            search={controls ? <SearchField value={filters.search} onChange={(value) => setFilter('search', value)} placeholder={`Search ${config.plural}`} label={`Search ${config.plural} by title, topic or tag`} /> : null}
             filters={
               controls ? (
                 <>
@@ -167,6 +172,11 @@ export default function PracticeArena() {
                       </option>
                     ))}
                   </SelectField>
+                  {topicId ? (
+                    <Chip selected onRemove={clearTopic}>
+                      {topicName}
+                    </Chip>
+                  ) : null}
                   {filtersOn ? (
                     <Button variant="ghost" size="sm" onClick={clearFilters}>
                       Clear filters
@@ -178,14 +188,19 @@ export default function PracticeArena() {
                 </>
               ) : null
             }
-            below={hasList ? <ProblemColumns /> : null}
+            below={hasList ? <ProblemColumns label={config.label} /> : null}
           />
 
           {results}
         </div>
 
         <aside className="pa-rail" aria-label="Your streak">
-          <ActivityCard />
+          {config.explorePath && !loading && !error && problems.length > 0 ? (
+            <Button onClick={() => navigate(config.explorePath)} variant="primary" fullWidth className="pa-rail__explore" startIcon={<CompassIcon size={20} weight="regular" aria-hidden="true" />}>
+              Explore by topics
+            </Button>
+          ) : null}
+          <ActivityCard api={config.api} label={config.calendarLabel} />
         </aside>
       </div>
     </Page>

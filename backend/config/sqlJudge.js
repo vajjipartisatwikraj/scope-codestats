@@ -33,6 +33,8 @@
  *                                              testcases/<tc>/{seed.sql, expected.json}}    everything, for grading
  *   <prefix>sql-questions/public/<id>/v<n>/{question.json, testcases/<tc>/{seed.sql, expected.json}}
  *                                                                                  what a student may see
+ *   <prefix>sql-questions/studio/index.json   the questions of SQLStudio (services/sqlStudio/), the catalogue students browse
+ *   <prefix>sql-questions/private/<id>/v<n>/studio.json   what SQLStudio adds to a question: topic, tags, hints, editorial
  *
  * Read when asked, so a test can change process.env.
  */
@@ -51,6 +53,7 @@ function getConfig() {
     bucketConfigured: Boolean(bank.bucket),
     privatePrefix: `${root}private`,
     publicPrefix: `${root}public`,
+    studioIndexKey: `${root}studio/index.json`,
     executor: {
       functionName: text("SQL_EXECUTOR_FUNCTION"),
       region: text("SQL_EXECUTOR_REGION") || bank.region,

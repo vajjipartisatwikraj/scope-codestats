@@ -28,11 +28,11 @@ function ProgressMark({ status }) {
  * so they stay in view while the rows scroll under them; the columns have the same widths as the rows
  * (--pa-col-* in practiceArena.css).
  */
-export function ProblemColumns() {
+export function ProblemColumns({ label = 'Problem' }) {
   return (
     <div className="pa-columns" aria-hidden="true">
       <span className="pa-columns__status" />
-      <span>Problem</span>
+      <span>{label}</span>
       <span className="pa-table__acceptance">Acceptance</span>
       <span className="pa-table__difficulty">Difficulty</span>
       <span className="pa-table__freq">Frequency</span>
@@ -48,16 +48,19 @@ export function ProblemColumns() {
  *
  *   problems   the rows to show, each with its `number` (see numbered in practiceArenaModel.js)
  *   max        the most students that attempted any problem, for the frequency lines
+ *   basePath   where a row opens: `${basePath}/${id}` (the practice arena by default; SQLStudio passes its own)
+ *   caption    the accessible name of the table
+ *   label      the name of the first column, "Problem" by default
  */
-export default function ProblemTable({ problems, max }) {
+export default function ProblemTable({ problems, max, basePath = '/practice-arena', caption = 'Practice arena problems', label = 'Problem' }) {
   return (
     <table className="pa-table">
-      <caption className="ui-sr">Practice arena problems</caption>
+      <caption className="ui-sr">{caption}</caption>
       {/* The labels are fixed above the list (ProblemColumns); these are the same names for assistive technology, in a header with no height */}
       <thead className="pa-table__head">
         <tr>
           <th scope="col" className="pa-table__status">Status</th>
-          <th scope="col">Problem</th>
+          <th scope="col">{label}</th>
           <th scope="col" className="pa-table__acceptance">Acceptance</th>
           <th scope="col" className="pa-table__difficulty">Difficulty</th>
           <th scope="col" className="pa-table__freq">Frequency</th>
@@ -66,7 +69,7 @@ export default function ProblemTable({ problems, max }) {
       <tbody>
         {problems.map((problem) => {
           const difficulty = difficultyOf(problem.difficultyLevel);
-          const path = `/practice-arena/${encodeURIComponent(problem._id)}`;
+          const path = `${basePath}/${encodeURIComponent(problem._id)}`;
           return (
             <tr key={problem._id} className="pa-table__row" onClick={() => window.open(path, '_blank', 'noopener')}>
               <td className="pa-table__status">

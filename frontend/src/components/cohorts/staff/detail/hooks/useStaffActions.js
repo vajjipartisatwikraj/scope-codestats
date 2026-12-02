@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../../../contexts/AuthContext';
-import { publishSqlQuestion, toSqlErrorMessage } from '../../../../../services/sqlQuestionApi';
+import { importSqlQuestion, publishSqlQuestion, toSqlErrorMessage } from '../../../../../services/sqlQuestionApi';
 import * as api from '../api/staffCohortApi';
 import { bulkErrorMessage, questionFormFrom } from '../model/staffContent';
 
@@ -168,6 +168,24 @@ export default function useStaffActions({ id, cohort, shared, reload, reloadQues
     [working, token, id, shared, reload, reloadQuestions]
   );
 
+  /** Adds a question of SQLStudio to the module; nothing is published again */
+  const importSqlStudioQuestion = useCallback(
+    (problemId, module) =>
+      working(async () => {
+        try {
+          const created = await importSqlQuestion(id, module._id, { problemId });
+          toast.success(created.message || 'SQL question imported from SQLStudio');
+          await reload();
+          reloadQuestions();
+          return true;
+        } catch (error) {
+          console.error('Error importing the SQL question:', error);
+          toast.error(toSqlErrorMessage(error, 'Failed to import the SQL question'));
+          return false;
+        }
+      }),
+    [working, id, reload, reloadQuestions]
+  );
   const removeQuestion = useCallback(
     (module, question) =>
       working(async () => {
@@ -253,5 +271,5 @@ export default function useStaffActions({ id, cohort, shared, reload, reloadQues
     [token, id]
   );
 
-  return { busy, togglePublished, saveModule, removeModule, readQuestion, saveQuestion, removeQuestion, uploadQuestions, exportModule };
+  return { busy, togglePublished, saveModule, removeModule, readQuestion, saveQuestion, importSqlStudioQuestion, removeQuestion, uploadQuestions, exportModule };
 }

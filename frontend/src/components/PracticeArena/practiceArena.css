@@ -60,6 +60,10 @@
   min-width: 0;
 }
 
+/* Explore by topics: above the streak, the width of the rail */
+.pa-rail__explore {
+  margin-bottom: 16px;
+}
 /* ---- Tags and topics --------------------------------------------------------------------------------- */
 .pa-tags {
   display: flex;
@@ -107,14 +111,6 @@
   flex: none;
 }
 
-.pa-topics {
-  margin: 0 0 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.pa-topics::-webkit-scrollbar {
-  display: none;
-}
 
 /* ---- Toolbar (the kit's AdminTop row) ------------------------------------------------------------------ */
 .pa-counter {
@@ -467,5 +463,82 @@
   .pa-tags__caret,
   .pa-calendar {
     transition: none;
+  }
+}
+
+/* SQLStudio's upload drawer (SqlStudio/SqlStudioUploadDrawer.jsx) reuses the list above and adds these */
+.pa-upload__json textarea {
+  font-family: var(--ds-font-mono);
+  font-size: 13px;
+}
+.pa-upload__actions,
+.pa-upload__preview {
+  grid-column: 1 / -1;
+}
+.pa-upload__expected {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+/* ---- Compact: smaller tags, and the column labels close to the list -----------------------------------------
+   The tags are a size down, and there is less space between the fixed top and the first row. The search, the
+   filters and the rows keep the kit's sizes. SQLStudio and the practice arena use it (compact in catalogueConfig.js).
+   The tags only shrink for a mouse: on a touch screen they keep their 44px targets. */
+.pa--compact .ui-admintop {
+  margin-bottom: 0;
+  padding-bottom: 2px;
+}
+.pa--compact .ui-admintop .ui-page-header {
+  margin-bottom: 8px;
+}
+.pa--compact .ui-admintop__intro {
+  margin-bottom: 8px;
+}
+.pa--compact .ui-admintop__below {
+  margin-top: 0;
+}
+.pa--compact .pa-tags {
+  gap: 4px 12px;
+  margin-bottom: 0;
+  padding: 6px 0;
+}
+.pa--compact .pa-tags__list {
+  gap: 6px 8px;
+}
+/* The text of a tag is the smallest the design allows (12px), whatever the device; only the height of the chip changes with the pointer */
+.pa--compact .pa-tags .ui-chip {
+  gap: 6px;
+  padding: 0 12px;
+  font: var(--ds-type-caption);
+  font-weight: 500;
+}
+.pa--compact .pa-tags__count {
+  min-width: 18px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The labels get room above them (under the search and the filters) and a little below */
+.pa--compact .pa-columns {
+  padding-top: 10px;
+}
+.pa--compact .pa-columns > span {
+  padding-top: 2px;
+  padding-bottom: 4px;
+}
+/* The header row of the table has no height but still gets its share of border-spacing: pull the list up over it */
+.pa--compact .pa-table {
+  margin-top: -8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pa--compact .pa-tags .ui-chip {
+    height: 26px;
+  }
+  .pa--compact .pa-tags > .ui-button {
+    min-height: 24px;
+    padding: 0 8px;
+    font: var(--ds-type-caption);
   }
 }

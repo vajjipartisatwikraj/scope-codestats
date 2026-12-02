@@ -7,12 +7,13 @@ import { SECTIONS } from '../statement/DescriptionPane';
 /**
  * A problem source: everything the problem screen needs to know about WHERE its problems come from,
  * so one screen serves the cohorts and the practice arena. The cohort source is below; the practice
- * arena's is in components/PracticeArena/practiceSource.js. A source is a plain object:
+ * arena's is in components/PracticeArena/practiceSource.js and SQLStudio's in components/SqlStudio/sqlStudioSource.js. A source is a plain object:
  *
  *   api               the requests of the screen, with the signatures of api/problemApi.js
  *                     (fetchQuestion, fetchMySubmissions, fetchAllSubmissions, fetchEditorial,
  *                     fetchSolutions, fetchModule, runWithQuestion, runWithCustomInput,
- *                     submitProgramming), each called with the session token and `ids`
+ *                     submitProgramming), each called with the session token and `ids`. A source with
+ *                     SQL questions also has fetchSqlContext(token, ids), runSql(ids, sql) and submitSql(ids, sql)
  *   idsFromParams     the route's params -> `ids`, the object every request receives. It must have
  *                     `questionId`, the id of the open question.
  *   features          { exam, allSubmissions, allSubmissionsPaged, submissionLimit, refreshOnSolved }

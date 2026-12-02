@@ -6,10 +6,12 @@ import { practiceArenaApi } from '../../services/practiceArenaApi';
  * month on which they submitted or solved something, and their current and longest streak. It opens on
  * the current month (the server's, which counts days in IST) and `setMonth` moves to another.
  *
+ * `api` is the client that has `activity(month)` (the practice arena's by default; SQLStudio passes its own).
+ *
  * Returns { data, loading, error, month, setMonth }. `data` is the last answer, kept while another
  * month loads so the calendar does not blank out. Never throws: a failure leaves `error`.
  */
-export default function useActivity() {
+export default function useActivity(api = practiceArenaApi) {
   const [month, setMonthState] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,7 +23,7 @@ export default function useActivity() {
     setLoading(true);
     setError(false);
     try {
-      const answer = await practiceArenaApi.activity(wanted);
+      const answer = await api.activity(wanted);
       if (id !== latest.current) return;
       setData(answer);
       setMonthState(answer.month);
@@ -30,7 +32,7 @@ export default function useActivity() {
     } finally {
       if (id === latest.current) setLoading(false);
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     load(undefined);

@@ -4,6 +4,7 @@
 const Cohort = require("../../models/Cohort");
 const Module = require("../../models/Module");
 const sqlQuestionService = require("../../services/sqlQuestionService");
+const { ServiceError } = require("../../utils/ServiceError");
 const { sqlJudge } = require("../../services/judges");
 const log = require("../../utils/logger").scope("COHORT-SQL");
 
@@ -60,6 +61,9 @@ function respondSqlError(res, err, fallbackMessage) {
       code: err.code,
       ...(err.details ? { details: err.details } : {}),
     });
+  }
+  if (err instanceof ServiceError) {
+    return res.status(err.status).json(err.body);
   }
   log.error(`❌ ${fallbackMessage}:`, err);
   return res.status(500).json({ message: fallbackMessage, error: err.message });

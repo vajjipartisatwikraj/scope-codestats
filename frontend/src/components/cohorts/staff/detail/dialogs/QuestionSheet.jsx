@@ -18,8 +18,9 @@ const Loading = () => <Skeleton height={320} />;
  *   onClose()
  *   onSave(data)      the form's save
  *   onBulkUpload(payload)   the form's own "upload as JSON" tab
+ *   onSqlImport(problemId)  adds a question of SQLStudio to the module (the SQL setup of a new question offers it)
  */
-export function QuestionSheet({ state, saving, cohortId, onClose, onSave, onBulkUpload }) {
+export function QuestionSheet({ state, saving, cohortId, onClose, onSave, onBulkUpload, onSqlImport }) {
   return (
     <Sheet open={Boolean(state)} onClose={onClose} busy={saving} title={state?.question ? 'Edit question' : 'Add question'} description={state?.module ? state.module.title : undefined}>
       {state ? (
@@ -33,6 +34,7 @@ export function QuestionSheet({ state, saving, cohortId, onClose, onSave, onBulk
             cohortId={cohortId}
             isEdit={Boolean(state.question)}
             onBulkUpload={onBulkUpload}
+            onSqlImport={onSqlImport}
             bulkUploading={saving}
           />
         </Suspense>

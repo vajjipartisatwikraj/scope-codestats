@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { apiUrl } from '../../../../../config/apiConfig';
+import { fetchSqlQuestionContext, runSqlQuery, submitSqlQuery } from '../../../../../services/sqlQuestionApi';
 
 /**
  * Every request the problem page makes, in one place. The paths, bodies and headers are the ones the
@@ -77,6 +78,13 @@ export const submitMcq = (token, ids, option) =>
     .post(`${questionBase(ids.cohortId, ids.moduleId, ids.questionId)}/submit`, { submissionType: 'mcq', selectedOption: option._id, isCorrect: option.isCorrect }, bearer(token))
     .then((response) => response.data);
 
+// ---- SQL questions -----------------------------------------------------------------------------
+/** The schema, the starting query and the sample cases of a SQL question */
+export const fetchSqlContext = (token, { cohortId, moduleId, questionId }) => fetchSqlQuestionContext(cohortId, moduleId, questionId);
+/** Run a query on the visible cases; the answer is the one of the SQL judge (per case, with the rows) */
+export const runSql = ({ cohortId, moduleId, questionId }, sql) => runSqlQuery(cohortId, moduleId, questionId, sql);
+/** Submit a query: graded on every case and recorded. The axios error is not wrapped, so a caller can read `error.response`. */
+export const submitSql = ({ cohortId, moduleId, questionId }, sql) => submitSqlQuery(cohortId, moduleId, questionId, sql);
 // ---- Notes -------------------------------------------------------------------------------------
 
 export const fetchNotes = (token, ids) => axios.get(`${questionBase(ids.cohortId, ids.moduleId, ids.questionId)}/notes`, bearer(token)).then((response) => response.data?.notes || '');

@@ -8,6 +8,7 @@
     "dev": "cross-env NODE_OPTIONS=--no-warnings nodemon server.js",
     "update-profiles": "cross-env NODE_OPTIONS=--no-warnings node scripts/runProfileUpdate.js",
     "sql:check": "cross-env NODE_OPTIONS=--no-warnings node scripts/sql-judge-check.js",
+    "sql:seed-studio": "cross-env NODE_OPTIONS=--no-warnings node scripts/seedSqlStudio.js",
     "setup-cron": "bash scripts/deploy-cron-job.sh",
     "setup-cron-win": "scripts\\deploy-cron-job.bat"
   },

@@ -395,6 +395,7 @@ userSchema.pre(
 
         // Practice arena submissions
         mongoose.model("PASubmission").deleteMany({ user: userId }),
+      mongoose.model("SqlStudioSubmission").deleteMany({ user: userId }),
 
         // User cohort data - cohort enrollments and progress
         mongoose.model("UserCohort").deleteMany({ user: userId }),
@@ -470,6 +471,7 @@ userSchema.pre("findOneAndDelete", async function () {
 
       // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: userId }),
+      mongoose.model("SqlStudioSubmission").deleteMany({ user: userId }),
 
       // User cohort data - cohort enrollments and progress
       mongoose.model("UserCohort").deleteMany({ user: userId }),
@@ -539,6 +541,7 @@ userSchema.pre("findByIdAndDelete", async function () {
 
       // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: userId }),
+      mongoose.model("SqlStudioSubmission").deleteMany({ user: userId }),
 
       // User cohort data - cohort enrollments and progress
       mongoose.model("UserCohort").deleteMany({ user: userId }),
@@ -613,6 +616,7 @@ userSchema.pre("deleteMany", async function () {
 
       // Practice arena submissions
       mongoose.model("PASubmission").deleteMany({ user: { $in: userIds } }),
+      mongoose.model("SqlStudioSubmission").deleteMany({ user: { $in: userIds } }),
 
       // User cohort data - cohort enrollments and progress
       mongoose.model("UserCohort").deleteMany({ user: { $in: userIds } }),

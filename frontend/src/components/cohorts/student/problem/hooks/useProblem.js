@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../../../contexts/AuthContext';
-import { fetchSqlQuestionContext } from '../../../../../services/sqlQuestionApi';
 import { isAccepted, progressOf } from '../model/submissions';
 
 /**
  * The question of the page and the student's own submissions to it.
  *
  * It loads the question (which carries the student's submissions) and, for a SQL question, the
- * schema and sample test cases from the SQL engine. What the source's server refuses is answered the
+ * schema and sample test cases from the SQL judge (source.api.fetchSqlContext). What the source's server refuses is answered the
  * way the source says (source.handleLoadError): for the cohorts an unpublished cohort sends the
  * student to the cohort list, a closed or not yet open exam leaves the exam, and any other failure
  * goes back to the cohort.
@@ -48,7 +47,7 @@ export default function useProblem({ source, ids, examSession }) {
       let sqlContext = null;
       if (question.type === 'sql') {
         try {
-          sqlContext = await fetchSqlQuestionContext(ids.cohortId, ids.moduleId, ids.questionId);
+          sqlContext = await api.fetchSqlContext(token, ids);
         } catch (contextError) {
           console.warn('Could not load SQL question context:', contextError?.message);
         }

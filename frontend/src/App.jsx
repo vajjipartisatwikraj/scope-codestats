@@ -81,7 +81,8 @@ import PageTransition from "./components/PageTransition";
 import LandingNavbar from "./components/LandingNavbar";
 
 // Import Practice Arena components
-import { PracticeArena, PracticeProblemPage, PracticeArenaManagement } from "./components/PracticeArena";
+import { PracticeArena, PracticeProblemPage, PracticeArenaManagement, TopicPath, practiceArenaConfig } from "./components/PracticeArena";
+import { SqlStudio, SqlStudioProblemPage, SqlStudioManagement, sqlStudioConfig } from "./components/SqlStudio";
 import { isProblemPath } from "./utils/problemRoutes";
 
 // Import speech (communication) test components
@@ -265,6 +266,10 @@ const MainContent = () => {
       "/admin/emails-history",
       "/admin/practice-arena",
       "/practice-arena",
+      "/admin/sql-studio",
+      "/sql-studio",
+      "/topics/practice-arena",
+      "/topics/sql-studio",
     ].includes(location.pathname) ||
     location.pathname.startsWith("/admin/bank-library") ||
     location.pathname.startsWith("/admin/user-groups") ||
@@ -325,8 +330,12 @@ const MainContent = () => {
     "/admin/access-list",
     "/admin/bank-library",
     "/practice-arena",
+    "/sql-studio",
+    "/topics/practice-arena",
+    "/topics/sql-studio",
     "/cohorts",
     "/admin/practice-arena",
+    "/admin/sql-studio",
     "/admin/cohorts",
     "/speech-tests",
     "/admin/communication-tests",
@@ -342,6 +351,7 @@ const MainContent = () => {
     !location.pathname.startsWith("/admin/user-groups/") &&
     !location.pathname.startsWith("/admin/mentorships/") &&
     !location.pathname.startsWith("/practice-arena/") &&
+    !location.pathname.startsWith("/sql-studio/") &&
     !location.pathname.startsWith("/speech-tests/") &&
     !location.pathname.startsWith("/admin/communication-tests/") &&
     !location.pathname.startsWith("/user-view/") &&
@@ -896,6 +906,47 @@ const MainContent = () => {
                   element={
                     <PrivateRoute adminOnly={true}>
                       <PracticeArenaManagement />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path={practiceArenaConfig.explorePath}
+                  element={
+                    <PrivateRoute>
+                      <TopicPath config={practiceArenaConfig} />
+                    </PrivateRoute>
+                  }
+                />
+                {/* SQLStudio Routes */}
+                <Route
+                  path={sqlStudioConfig.explorePath}
+                  element={
+                    <PrivateRoute>
+                      <TopicPath config={sqlStudioConfig} />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/sql-studio"
+                  element={
+                    <PrivateRoute>
+                      <SqlStudio />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/sql-studio/:problemId"
+                  element={
+                    <PrivateRoute>
+                      <SqlStudioProblemPage />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/admin/sql-studio"
+                  element={
+                    <PrivateRoute adminOnly={true}>
+                      <SqlStudioManagement />
                     </PrivateRoute>
                   }
                 />
