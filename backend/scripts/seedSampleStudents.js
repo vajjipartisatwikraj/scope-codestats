@@ -393,11 +393,11 @@ async function run() {
       lastUpdated: new Date(),
     }));
 
-    // scopecodestats (internal platform, no username needed → use roll number as placeholder)
+    // scopecodestats (internal platform — username must be the user's ObjectId or email)
     platformDocs.push({
       userId: user._id,
       platform: 'scopecodestats',
-      username: user.rollNumber,
+      username: user._id.toString(),
       score: 0,
       problemsSolved: 0,
       totalCohortScore: 0,
